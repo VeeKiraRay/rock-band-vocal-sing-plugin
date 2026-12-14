@@ -315,6 +315,37 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
                 connector.closeSubPath();
                 g.setColour (partCol);
                 g.fillPath  (connector);
+
+                // Gold over the stretches of the slide sung on its line (updateNoteHits,
+                // rbslide::hitInterval). Each span is the slice of the connector between
+                // two x positions, its top and bottom edges interpolated along the
+                // diagonal. Same playhead clip as the bar gold below.
+                const auto slideIdx = (size_t) (it - notes.begin());
+                if (slideIdx < slideHitSpans.size() && ! slideHitSpans[slideIdx].empty()
+                    && x1 > prevX2)
+                {
+                    const float topL = prevCy - prevBarH * 0.5f, botL = prevCy + prevBarH * 0.5f;
+                    const float topR = cy     - barH     * 0.5f, botR = cy     + barH     * 0.5f;
+                    auto edgeAt = [&] (float x, float l, float r)
+                        { return l + (r - l) * (x - prevX2) / (x1 - prevX2); };
+
+                    g.setColour (kNoteHitColour);
+                    for (const auto& sp : slideHitSpans[slideIdx])
+                    {
+                        const float hx1 = std::max (prevX2, phX + (float) (sp.first  - t) * pixPerSec);
+                        float       hx2 = std::min (x1,     phX + (float) (sp.second - t) * pixPerSec);
+                        if (lastIsPlaying) hx2 = std::min (hx2, phX);
+                        if (hx2 <= hx1) continue;
+
+                        juce::Path gold;
+                        gold.startNewSubPath (hx1, edgeAt (hx1, topL, topR));
+                        gold.lineTo          (hx2, edgeAt (hx2, topL, topR));
+                        gold.lineTo          (hx2, edgeAt (hx2, botL, botR));
+                        gold.lineTo          (hx1, edgeAt (hx1, botL, botR));
+                        gold.closeSubPath();
+                        g.fillPath (gold);
+                    }
+                }
             }
 
             // Track geometry for the next potential bend connector (always, even if off-screen)
@@ -890,6 +921,7 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
     if (audioProcessor.getChartVersion() != noteHitVersion)
     {
         noteHitVersion = audioProcessor.getChartVersion();
+        rebuildSlides();        // first: the remap keys each slide on its new predecessor
         remapNoteHitSpans();
         remapPercHits();
     }
@@ -939,6 +971,8 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
     {
         hitResetPending = false;
         for (auto& spans : noteHitSpans)
+            spans.clear();
+        for (auto& spans : slideHitSpans)
             spans.clear();
         for (auto& h : percHits)
             h = {};
@@ -1005,6 +1039,28 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
                 spans.back().second = std::max (spans.back().second, e);
             else
                 spans.emplace_back (s, e);
+        }
+
+        // Slide connectors: the gaps between a note and its "+" note, which the loop above
+        // never sees because no note covers them. Scored against the line the diagonal
+        // draws, with the same tolerance plus the detector-lag allowance (SlideHits.h). `slides` is sorted by gap end; no gap is longer
+        // than slideMaxGap, so once a gap ends that far past segEnd, none can reach back.
+        auto sit = std::partition_point (slides.begin(), slides.end(),
+            [segStart] (const SlideRef& sr) { return sr.gap.end <= segStart; });
+        for (; sit != slides.end() && sit->gap.end - slideMaxGap <= segEnd; ++sit)
+        {
+            if (sit->noteIdx >= slideHitSpans.size()) continue;
+            const auto r = rbslide::hitInterval (sit->gap, segStart, segEnd, scoringPitch,
+                                                 (float) pitchTolCents / 100.0f,
+                                                 rbslide::kDetectLagSec,
+                                                 rbslide::kMaxLagAllowanceSt);
+            if (! r) continue;
+
+            auto& spans = slideHitSpans[sit->noteIdx];
+            if (! spans.empty() && r->first <= spans.back().second + 1e-3)
+                spans.back().second = std::max (spans.back().second, r->second);
+            else
+                spans.emplace_back (r->first, r->second);
         }
     };
 
@@ -1108,6 +1164,37 @@ void RBVocalSingAudioProcessorEditor::remapPercHits()
     percHitKeys = std::move (newKeys);
 }
 
+// Collects the gaps the slide connectors span. The predecessor is the previous same-part
+// note in sorted order — the same note drawHighway anchors the diagonal on, so what is
+// scored is exactly what is drawn. Skipped: a connector with no width (the notes butt or
+// overlap, so nothing is drawn) and any involving a talkie (no pitch to slide from or to).
+void RBVocalSingAudioProcessorEditor::rebuildSlides()
+{
+    const auto& notes = audioProcessor.getChartNotes();
+    slides.clear();
+    slideMaxGap = 0.0;
+
+    constexpr std::size_t kNone = (std::size_t) -1;
+    std::array<std::size_t, 3> lastOfPart { kNone, kNone, kNone };
+
+    for (std::size_t i = 0; i < notes.size(); ++i)
+    {
+        const auto& n = notes[i];
+        auto& last = lastOfPart[(std::size_t) n.part];
+        if (n.displayLyric == "+" && last != kNone)
+        {
+            const auto& p = notes[last];
+            if (! n.isTalkie && ! p.isTalkie && n.startTime > p.endTime)
+            {
+                slides.push_back ({ { p.endTime, n.startTime, (float) p.pitch, (float) n.pitch },
+                                    i, last });
+                slideMaxGap = std::max (slideMaxGap, n.startTime - p.endTime);
+            }
+        }
+        last = i;
+    }
+}
+
 // Re-aligns noteHitSpans to a freshly reloaded chart. Both the old identity snapshot
 // (noteHitKeys) and the reloaded chartNotes are sorted by startTime, so a two-pointer
 // walk matches each new note to its old self on (startTime, endTime, part); the gold
@@ -1132,14 +1219,28 @@ void RBVocalSingAudioProcessorEditor::remapNoteHitSpans()
     if (notes.empty())
     {
         if (! noteHitKeys.empty() && parkedHitSpans.empty())
-            parkedHitSpans = std::move (noteHitSpans);
+        {
+            parkedHitSpans   = std::move (noteHitSpans);
+            parkedSlideSpans = std::move (slideHitSpans);
+        }
         noteHitSpans.clear();
+        slideHitSpans.clear();
         return;
     }
 
-    auto& oldSpans = parkedHitSpans.empty() ? noteHitSpans : parkedHitSpans;
+    // Parked spans and keys stay aligned (both parked together above), so one test picks
+    // the source for both vectors.
+    const bool fromParked = ! parkedHitSpans.empty();
+    auto& oldSpans      = fromParked ? parkedHitSpans   : noteHitSpans;
+    auto& oldSlideSpans = fromParked ? parkedSlideSpans : slideHitSpans;
+
+    // The new chart's slide predecessors, per "+" note (rebuildSlides ran first).
+    std::vector<int> newSlidePrev (notes.size(), -1);
+    for (const auto& sr : slides)
+        newSlidePrev[sr.noteIdx] = (int) sr.prevIdx;
 
     std::vector<std::vector<std::pair<double, double>>> newSpans (notes.size());
+    std::vector<std::vector<std::pair<double, double>>> newSlideSpans (notes.size());
 
     size_t oldIdx = 0;
     for (size_t newIdx = 0; newIdx < notes.size(); ++newIdx)
@@ -1158,18 +1259,34 @@ void RBVocalSingAudioProcessorEditor::remapNoteHitSpans()
             {
                 if (key.pitch == n.pitch && k < oldSpans.size())
                     newSpans[newIdx] = std::move (oldSpans[k]);
+
+                // A slide's gold measured tolerance against the line from its predecessor,
+                // so it carries over only if that predecessor is unchanged too.
+                const int np = newSlidePrev[newIdx];
+                if (key.pitch == n.pitch && np >= 0 && key.slidePrevPitch >= 0
+                    && key.slidePrevPitch == notes[(size_t) np].pitch
+                    && std::abs (key.slidePrevEnd - notes[(size_t) np].endTime) < kNoteMatchEps
+                    && k < oldSlideSpans.size())
+                    newSlideSpans[newIdx] = std::move (oldSlideSpans[k]);
                 break;
             }
         }
     }
 
-    noteHitSpans = std::move (newSpans);
+    noteHitSpans  = std::move (newSpans);
+    slideHitSpans = std::move (newSlideSpans);
     parkedHitSpans.clear();
+    parkedSlideSpans.clear();
 
     noteHitKeys.resize (notes.size());
     for (size_t i = 0; i < notes.size(); ++i)
+    {
+        const int np = newSlidePrev[i];
         noteHitKeys[i] = { notes[i].startTime, notes[i].endTime,
-                           notes[i].part, notes[i].pitch };
+                           notes[i].part, notes[i].pitch,
+                           np >= 0 ? notes[(size_t) np].endTime : -1.0,
+                           np >= 0 ? notes[(size_t) np].pitch   : -1 };
+    }
 }
 
 // ─── Stats panel ──────────────────────────────────────────────────────────────

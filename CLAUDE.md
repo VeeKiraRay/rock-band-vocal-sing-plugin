@@ -81,6 +81,10 @@ rock-band-vocal-sing-plugin/          (repo root)
                                     highway labels (Main never yields; a lower part's label
                                     is dropped where it would cover a higher part's bar or
                                     label). Header-only, JUCE-free, unit-tested
+    SlideHits.h                   — rbslide::hitInterval: pure slide-connector scoring (the
+                                    gap between a note and its "+" note, against the straight
+                                    line the diagonal draws). Header-only, JUCE-free,
+                                    unit-tested
     PercussionHits.h              — rbperc::: pure vocal-percussion rules (hit windows with
                                     midpoint clipping, tap = gate edge, overlap-with-singing
                                     flag, fill progress, stats-light state, reload remap).
@@ -307,7 +311,16 @@ Details live in the code; this is the map of what exists and its non-obvious dec
   the PPQ→time recompute by ULPs, and robust to transient empty reads — so only
   actually-edited notes lose their gold) and the
   note loop fills them gold (`kNoteHitColour`; a white overlay was too faint on
-  cyan — see EditorVisuals.h) (b3; the coverage ratio is the future phrase-scoring
+  cyan — see EditorVisuals.h) (the slide diagonal before a `+` note scores and fills
+  gold too: no MIDI note covers that gap, so `rebuildSlides()` lists the gaps with the draw
+  loop's predecessor rule and `rbslide::hitInterval` (`SlideHits.h`) scores each hop interval
+  exactly against the line from the previous pitch to the `+` pitch, with the tolerance
+  widened by `|slope| × kDetectLagSec` (20 ms, capped at `kMaxLagAllowanceSt` 0.8 st: the
+  legato detection lag on a steep slide exceeds the whole tolerance even for a flawless
+  glide, but 30 ms uncapped proved too generous on a real song; past ~40 st/s the charter
+  should ease the slide rather than the scoring), into `slideHitSpans` -
+  same lifecycle as `noteHitSpans`, but its remap also requires the predecessor unchanged,
+  since editing it moves the line) (b3; the coverage ratio is the future phrase-scoring
   input), and a pitch trail (b4) — `updateNoteHits()` also appends the sung
   fractional pitch per frame (`pitchTrail`, gap markers break silences, same
   new-pass lifecycle as the hit spans) and drawHighway strokes it as a faint white
@@ -740,7 +753,9 @@ Catch2 unit tests (`RBVocalSingTests` target, `tests/*.cpp`) exercise the proces
 public API directly — pitch detection, chart loading (Solo + Harmonies), settings
 persistence — plus the take-export segmenter (pure functions in `src/TakeExport.h`,
 tested without any plugin scaffolding) and the highway pitch-axis rules
-(`src/HighwayRange.h`, likewise pure — `tests/HighwayRangeTests.cpp`), the vocal-percussion rules
+(`src/HighwayRange.h`, likewise pure — `tests/HighwayRangeTests.cpp`), the slide-connector scoring
+(`src/SlideHits.h` — `tests/SlideHitsTests.cpp`: the exact sub-interval where a rising or
+falling line passes the sung pitch, clipping to hop and gap, flat and zero-width gaps), the vocal-percussion rules
 (`src/PercussionHits.h` — `tests/PercussionHitsTests.cpp`: midpoint clipping at the tightest
 real spacing, a gate already open across a window is not a tap, the overlap flag's running
 end-time maximum, and a miss never shown while its window is still drawn open), the

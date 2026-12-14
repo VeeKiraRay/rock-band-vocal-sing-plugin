@@ -6,6 +6,7 @@
 #include "TakeExport.h"    // rbtake::TrailPoint (= TrailSample) + segmentPitchTrail
 #include "FrameHealth.h"   // rbperf::classifyFrames — the frame-health rule
 #include "NoteMarkings.h"  // rbmark::placeMarkings — the note-marking yield rule
+#include "SlideHits.h"     // rbslide::hitInterval — slide-connector scoring
 #include <array>
 
 class RBVocalSingAudioProcessorEditor
@@ -40,6 +41,8 @@ private:
     // Re-aligns noteHitSpans to a freshly reloaded chart by note identity (see
     // noteHitKeys) instead of clearing — only actually-changed notes lose their gold.
     void remapNoteHitSpans ();
+    // Rebuilds `slides` (the gaps the slide connectors span) from the current chart.
+    void rebuildSlides ();
     // Same job for percHits: carries tap results across a reload by start time.
     void remapPercHits ();
     void drawStatusBar   (juce::Graphics&, juce::Rectangle<int>);   // fps / priority / renderer info
@@ -381,12 +384,30 @@ private:
     // matching on (startTime, endTime, part) keeps its gold if its pitch is also
     // unchanged — so editing one note drops only that note's spans, and unrelated
     // project changes (which still trigger a chart re-read) drop nothing.
-    struct NoteKey { double start, end; VocalPart part; int pitch; };
+    // slidePrevEnd/slidePrevPitch describe the note before a "+" slide note (-1 when the
+    // note is not a slide): editing that note moves the slide's target line, so the
+    // slide's gold must drop even though the "+" note itself is unchanged.
+    struct NoteKey { double start, end; VocalPart part; int pitch;
+                     double slidePrevEnd; int slidePrevPitch; };
     std::vector<NoteKey> noteHitKeys;
     // Spans parked during a transient empty reload (still aligned with the preserved
     // noteHitKeys); the next non-empty remap consumes them, so a mid-flush failed
     // chart read doesn't permanently lose the gold. See remapNoteHitSpans().
     std::vector<std::vector<std::pair<double, double>>> parkedHitSpans;
+
+    // Slide connectors. A slide's diagonal fills the gap between a note and its following
+    // "+" note, which no MIDI note covers, so it is scored separately: against a straight
+    // line between the two pitches (rbslide::hitInterval). One entry per connector that
+    // has width, in chart order (sorted by gap end = the "+" note's start); slideMaxGap
+    // bounds the scan, since gap starts are not sorted across parts. The predecessor rule
+    // must match the draw loop's: the previous same-part note in sorted order.
+    struct SlideRef { rbslide::Gap gap; std::size_t noteIdx; std::size_t prevIdx; };
+    std::vector<SlideRef> slides;
+    double slideMaxGap { 0.0 };
+    // Hit spans per slide, index-aligned with chart notes and keyed on the "+" note.
+    // Same lifecycle as noteHitSpans in every respect (reset, park, remap).
+    std::vector<std::vector<std::pair<double, double>>> slideHitSpans;
+    std::vector<std::vector<std::pair<double, double>>> parkedSlideSpans;
 
     // Percussion results, index-aligned with getChartPercussion(). Same lifecycle as the
     // note-hit spans above in every respect: scored only while playing, kept while stopped

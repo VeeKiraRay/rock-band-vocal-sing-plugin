@@ -121,6 +121,7 @@ if (RBVS_BUILD_TESTS)
             tests/StateTests.cpp
             tests/TakeExportTests.cpp
             tests/HighwayRangeTests.cpp
+            tests/SpectrogramTests.cpp
             tests/SlideHitsTests.cpp
             tests/NoteMarkingsTests.cpp
             tests/PercussionHitsTests.cpp

@@ -134,11 +134,14 @@ public:
     // (GetItemStateChunk missing or failing).
     //
     // Stale is a latch: an undo that restores the audio leaves it set, by decision — cheaper
-    // to regenerate once than to trust that every way back is detected. When not stale, the
-    // span follows the accessor's bounds, clamped to explicitEndSec when it is positive (an
-    // EVENTS [end] marker) and to kMaxSpanSec; blocks still inside a changed span are kept,
-    // since the audio under them did not change. True when the cache went stale or the span
-    // moved.
+    // to regenerate once than to trust that every way back is detected. The one exception is
+    // a cache with nothing built and nothing on its way: there is no heatmap to protect, so
+    // an audio change simply starts it over - a MIDI-only track gaining its first audio item
+    // starts building without a Regenerate. When not stale, the span follows the accessor's
+    // bounds, clamped to explicitEndSec when it is positive (an EVENTS [end] marker) and to
+    // kMaxSpanSec, and is empty when no item's active take is audio (trackHasAudio); blocks
+    // still inside a changed span are kept, since the audio under them did not change. True
+    // when the cache went stale, started over, or the span moved.
     bool validate (double explicitEndSec);
 
     bool isStale() const noexcept { return stale; }
@@ -212,6 +215,11 @@ private:
     // The track's items folded into one fingerprint, or nothing when any chunk cannot be read.
     std::optional<std::uint64_t> readFingerprint();
     bool audioChanged (bool accessorReported);
+    // Whether any item on the track plays audio: its active take is not MIDI. REAPER's
+    // accessor reports a MIDI item as a stretch of silence, so a MIDI-only track would
+    // otherwise build its whole length and show nothing. True when it cannot tell (the take
+    // API missing), which is the behaviour from before this check existed.
+    bool trackHasAudio() const;
 
     // First size of the chunk buffer, and the most it may grow to before an item is judged
     // unreadable. An audio item's chunk is about a kilobyte; a MIDI item carries its events.
@@ -220,7 +228,7 @@ private:
 
     rbstem::AudioReader reader;
     Analyzer            analyzer;
-    const ReaperApi*    chunkApi { nullptr };   // for the item chunks; the reader holds its own
+    const ReaperApi*    itemApi { nullptr };   // items' chunks and takes; the reader holds its own
 
     std::optional<std::uint64_t> builtFingerprint;   // what the blocks describe, if readable
     std::vector<char>            chunkBuf;

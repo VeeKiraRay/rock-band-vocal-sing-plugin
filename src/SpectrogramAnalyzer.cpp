@@ -208,7 +208,7 @@ bool Cache::attach (const ReaperApi& api, void* track)
         detach();
         return false;
     }
-    chunkApi = &api;
+    itemApi = &api;
 
     if (keep)
     {
@@ -225,7 +225,7 @@ bool Cache::attach (const ReaperApi& api, void* track)
 void Cache::detach()
 {
     reader.close();
-    chunkApi = nullptr;
+    itemApi = nullptr;
     builtFingerprint.reset();
     chunkBuf.clear();
     chunkBuf.shrink_to_fit();
@@ -257,18 +257,18 @@ void Cache::rebaseline()
 std::optional<std::uint64_t> Cache::readFingerprint()
 {
     void* track = reader.getTrack();
-    if (chunkApi == nullptr || track == nullptr || chunkApi->GetItemStateChunk == nullptr
-        || chunkApi->CountTrackMediaItems == nullptr || chunkApi->GetTrackMediaItem == nullptr)
+    if (itemApi == nullptr || track == nullptr || itemApi->GetItemStateChunk == nullptr
+        || itemApi->CountTrackMediaItems == nullptr || itemApi->GetTrackMediaItem == nullptr)
         return std::nullopt;
 
     if (chunkBuf.empty())
         chunkBuf.resize (kChunkStartBytes);
 
     std::uint64_t h = kFingerprintSeed;
-    const int     n = chunkApi->CountTrackMediaItems (track);
+    const int     n = itemApi->CountTrackMediaItems (track);
     for (int i = 0; i < n; ++i)
     {
-        void* item = chunkApi->GetTrackMediaItem (track, i);
+        void* item = itemApi->GetTrackMediaItem (track, i);
         if (item == nullptr)
             return std::nullopt;
 
@@ -276,7 +276,7 @@ std::optional<std::uint64_t> Cache::readFingerprint()
         // reaching the last byte may have been cut short and is read again, larger.
         for (;;)
         {
-            if (! chunkApi->GetItemStateChunk (item, chunkBuf.data(), (int) chunkBuf.size(), false))
+            if (! itemApi->GetItemStateChunk (item, chunkBuf.data(), (int) chunkBuf.size(), false))
                 return std::nullopt;
 
             const auto* end = static_cast<const char*> (std::memchr (chunkBuf.data(), 0, chunkBuf.size()));
@@ -348,12 +348,37 @@ bool Cache::validate (double explicitEndSec)
     // Marked rather than cleared — see the header for why the rebuild waits for the user.
     if (audioChanged (reported))
     {
+        // Nothing built and nothing on its way: no heatmap to protect from a rebuild, so
+        // start over on the audio as it is now rather than ask for Regenerate.
+        if (numReady == 0 && inFlight == 0)
+        {
+            clearBlocks();   // the new baseline
+            updateSpan (explicitEndSec);
+            return true;
+        }
+
         stale = true;
         ++ver;
         return true;
     }
 
     return updateSpan (explicitEndSec);
+}
+
+bool Cache::trackHasAudio() const
+{
+    void* track = reader.getTrack();
+    if (itemApi == nullptr || track == nullptr
+        || itemApi->CountTrackMediaItems == nullptr || itemApi->GetTrackMediaItem == nullptr
+        || itemApi->GetActiveTake == nullptr || itemApi->TakeIsMIDI == nullptr)
+        return true;
+
+    const int n = itemApi->CountTrackMediaItems (track);
+    for (int i = 0; i < n; ++i)
+        if (void* item = itemApi->GetTrackMediaItem (track, i); item != nullptr)
+            if (void* take = itemApi->GetActiveTake (item); take != nullptr && ! itemApi->TakeIsMIDI (take))
+                return true;   // an empty item (no take) plays nothing, so it does not count
+    return false;
 }
 
 void Cache::regenerate (double explicitEndSec)
@@ -377,7 +402,7 @@ bool Cache::updateSpan (double explicitEndSec)
         end = std::min (end, explicitEndSec);
 
     BlockRange want;
-    if (end > start)
+    if (end > start && trackHasAudio())
     {
         want.first = blockForTime (start);
         want.last  = blockForTime (std::nextafter (end, start));   // end itself is exclusive

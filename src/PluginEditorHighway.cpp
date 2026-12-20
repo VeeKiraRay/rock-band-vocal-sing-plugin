@@ -951,7 +951,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
                 note    = "Spectrogram out of date - Regenerate in the Spectrogram popup";
                 noteCol = juce::Colour (0xffffb030);
                 break;
-            case SpecState::NoAudio: note = "Spectrogram: no audio on this track";    break;
+            case SpecState::NoAudio: note = "Spectrogram: no audio items on this track";    break;
             case SpecState::NoTrack: note = "Spectrogram: cannot read this track";    break;
             default: break;
         }

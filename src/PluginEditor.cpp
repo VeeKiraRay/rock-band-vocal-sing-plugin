@@ -1078,6 +1078,7 @@ struct SpecPanelState
     bool         canUse        { false };   // REAPER, with the audio-reading API
     bool         canRegenerate { false };   // on, and reading a track
     bool         stale         { false };
+    bool         warn          { false };   // the status is a problem to act on: amber
     bool         hideNotes     { false };
     juce::String status;
 };
@@ -1338,7 +1339,7 @@ private:
         if (statusText.getText() != s.status)
             statusText.setText (s.status, juce::dontSendNotification);
         statusText.setColour (juce::Label::textColourId,
-                              s.stale ? juce::Colour (0xffffb030) : juce::Colour (0xffaaaaaa));
+                              s.warn ? juce::Colour (0xffffb030) : juce::Colour (0xffaaaaaa));
 
         // Out of date is the moment this button matters, so it says so in the same amber.
         regenBtn.setEnabled (s.canRegenerate);
@@ -1691,6 +1692,10 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
             s.canUse        = api.canAnalyzeOffline();
             s.canRegenerate = s.on && spec.isAttached();
             s.stale         = (st == SpecState::Stale);
+            // Amber for every status that means the heatmap cannot show what it should: out
+            // of date, a track with no audio items, a track that cannot be read. The
+            // Regenerate button stays amber for out of date only - it is the fix for that one.
+            s.warn          = s.stale || st == SpecState::NoAudio || st == SpecState::NoTrack;
 
             // Every message fits the status area's two lines with room to spare, on wider
             // fonts too: the area is sized for two, so the button below it never moves.
@@ -1709,7 +1714,9 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
                         s.status = "Off.";
                     break;
                 case SpecState::NoTrack:  s.status = "Cannot read this track's audio."; break;
-                case SpecState::NoAudio:  s.status = "No audio on this track to show."; break;
+                // Also a MIDI-only track (Cache::trackHasAudio), the likely way to land here:
+                // the plugin is often placed on the vocal MIDI track.
+                case SpecState::NoAudio:  s.status = "No audio on this track: the spectrogram reads audio items, not MIDI."; break;
                 case SpecState::Building:
                     s.status = "Building... " + juce::String (spec.percentReady())
                              + "%. The part on screen comes first.";

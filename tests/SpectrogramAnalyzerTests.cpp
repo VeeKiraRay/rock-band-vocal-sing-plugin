@@ -178,6 +178,8 @@ namespace
         // through fakeApiWithChunks(); the plain fakeApi() leaves GetItemStateChunk null,
         // which is the accessor-report fallback.
         int         itemObject = 0;
+        int         takeObject = 0;
+        bool        takeIsMidi = false;   // the item's active take; audio unless a test says
         std::string chunk;
         bool        chunkFails = false;
         int         chunkCalls = 0;
@@ -194,10 +196,13 @@ namespace
             itemStart = start; itemEnd = end; stateChanged = false; readCount = 0;
             audio = [] (double t) { return 0.5 * std::sin (kTwoPi * 220.0 * t); };
             chunk = itemChunk (0.0, false); chunkFails = false; chunkCalls = 0;
+            takeIsMidi = false;
         }
 
         int   countItems (void*)      { return 1; }
         void* getItem    (void*, int) { return &itemObject; }
+        void* activeTake (void*)      { return &takeObject; }
+        bool  isMidi     (void*)      { return takeIsMidi; }
 
         // Like REAPER: fills up to sz and terminates, cutting a longer chunk short.
         bool getChunk (void*, char* buf, int sz, bool)
@@ -253,6 +258,8 @@ namespace
         api.CountTrackMediaItems = &fake::countItems;
         api.GetTrackMediaItem    = &fake::getItem;
         api.GetItemStateChunk    = &fake::getChunk;
+        api.GetActiveTake        = &fake::activeTake;
+        api.TakeIsMIDI           = &fake::isMidi;
         return api;
     }
 
@@ -703,6 +710,77 @@ TEST_CASE ("spectrogram cache: hidden, it keeps everything and checks once on re
     }
 }
 
+TEST_CASE ("spectrogram cache: an edit before anything is built starts over", "[spectrogram][cache]")
+{
+    // Stale protects a built heatmap from rebuilding through a run of edits. With nothing
+    // built and nothing queued there is nothing to protect, so the cache just starts again
+    // on the audio as it is now.
+    fake::reset (0.0, 6.0);
+    const ReaperApi api = fakeApiWithChunks();
+    Cache c { Cache::Threading::Inline };
+    c.attach (api, &trackA);
+    c.validate (-1.0);
+    REQUIRE (c.readyBlocks() == 0);
+
+    fake::chunk  = fake::itemChunk (0.25, false);
+    fake::itemEnd = 8.0;
+    REQUIRE (c.validate (-1.0));
+    REQUIRE_FALSE (c.isStale());
+    REQUIRE (c.totalBlocks() == 8);                 // the span followed the edit
+    REQUIRE_FALSE (c.validate (-1.0));              // and the new audio is the baseline
+
+    // One block built: from here an edit is stale, as before.
+    c.build ({}, 0.0, kNoBudgetLimit, 1);
+    fake::chunk = fake::itemChunk (0.5, false);
+    REQUIRE (c.validate (-1.0));
+    REQUIRE (c.isStale());
+}
+
+TEST_CASE ("spectrogram cache: a MIDI-only track builds nothing", "[spectrogram][cache]")
+{
+    // REAPER's accessor reports a MIDI item as silence across its length, so without the
+    // check the whole span was analysed and drawn as nothing.
+    fake::reset (0.0, 6.0);
+    fake::takeIsMidi = true;
+    const ReaperApi api = fakeApiWithChunks();
+    Cache c { Cache::Threading::Inline };
+    REQUIRE (c.attach (api, &trackA));
+    c.validate (-1.0);
+
+    REQUIRE (c.totalBlocks() == 0);                 // the editor's "no audio" state
+    REQUIRE (c.build ({}, 0.0, kNoBudgetLimit) == 0);
+    REQUIRE (fake::readCount == 0);
+    REQUIRE_FALSE (c.isStale());
+
+    SECTION ("audio arriving on the track starts the build, no Regenerate needed")
+    {
+        fake::takeIsMidi = false;
+        fake::chunk      = fake::itemChunk (0.0, false) + "<ITEM\r\n  POSITION 2\r\n>\r\n";
+        REQUIRE (c.validate (-1.0));
+        REQUIRE_FALSE (c.isStale());
+        REQUIRE (c.totalBlocks() == 6);
+        REQUIRE (c.build ({}, 0.0, kNoBudgetLimit) == 6);
+    }
+
+    SECTION ("editing the MIDI keeps it empty and quiet")
+    {
+        fake::chunk = fake::itemChunk (0.25, false);
+        c.validate (-1.0);
+        REQUIRE (c.totalBlocks() == 0);
+        REQUIRE_FALSE (c.isStale());
+        REQUIRE (fake::readCount == 0);
+    }
+
+    SECTION ("without the take API it cannot tell, and builds as it always did")
+    {
+        const ReaperApi plain = fakeApi();
+        Cache old { Cache::Threading::Inline };
+        old.attach (plain, &trackB);
+        old.validate (-1.0);
+        REQUIRE (old.totalBlocks() == 6);
+    }
+}
+
 TEST_CASE ("spectrogram cache: a chunk too big for the first buffer is read whole",
            "[spectrogram][cache]")
 {
@@ -718,6 +796,7 @@ TEST_CASE ("spectrogram cache: a chunk too big for the first buffer is read whol
     Cache c { Cache::Threading::Inline };
     c.attach (api, &trackA);
     c.validate (-1.0);
+    c.build ({}, 0.0, kNoBudgetLimit, 1);   // something built, so the edit shows as stale
     REQUIRE_FALSE (c.isStale());
 
     fake::chunk = "<ITEM\r\n" + filler + "  POSITION 1\r\n>\r\n";

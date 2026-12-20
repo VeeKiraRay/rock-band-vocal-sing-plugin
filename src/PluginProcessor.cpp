@@ -283,6 +283,7 @@ void RBVocalSingAudioProcessor::getStateInformation (juce::MemoryBlock& destData
     state.setProperty ("specBright",     (double) savedSpecGainDb.load(), nullptr);
     state.setProperty ("specContrast",   savedSpecContrastPct.load(),  nullptr);
     state.setProperty ("specPalette",    savedSpecPalette.load(),      nullptr);
+    state.setProperty ("specRange",      savedSpecRange.load(),        nullptr);
     state.setProperty ("renderer",       savedRenderer.load(),         nullptr);
     auto xml = state.createXml();
     copyXmlToBinary (*xml, destData);
@@ -354,11 +355,13 @@ void RBVocalSingAudioProcessor::setStateInformation (const void* data, int size)
             (int)            state.getProperty ("specRes",      (int) d.resolution),
             (float) (double) state.getProperty ("specBright",   (double) d.gainDb),
             (int)            state.getProperty ("specContrast", d.contrastPct),
-            (int)            state.getProperty ("specPalette",  (int) d.palette));
+            (int)            state.getProperty ("specPalette",  (int) d.palette),
+            (int)            state.getProperty ("specRange",    (int) d.range));
         savedSpecResolution  = (int) t.resolution;
         savedSpecGainDb      = t.gainDb;
         savedSpecContrastPct = t.contrastPct;
         savedSpecPalette     = (int) t.palette;
+        savedSpecRange       = (int) t.range;
     }
     savedRenderer        =        (int)    state.getProperty ("renderer",       0);
 }

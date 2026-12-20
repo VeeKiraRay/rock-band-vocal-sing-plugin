@@ -1077,8 +1077,14 @@ public:
             "Muted stays darker than the notes, the pitch trail and the markers drawn over "
             "it. Heat is a black - red - yellow ramp: livelier, but the overlays stand out "
             "less against it.";
+        static const juce::String kTipRange =
+            "How much of the pitch axis to show while the heatmap is on. Full range: the "
+            "whole vocal range, C1 to C5, fixed - room for every voice and octave error. "
+            "Follow chart: the highway's usual range, moving with the chart's range shifts. "
+            "Chart + 1 or 2 octaves: the same with half or a whole octave more above and "
+            "below, for harmonies and overtones near the melody. Never re-analyses.";
         static const juce::String kTipRestore =
-            "Put the four settings above back to the values the plugin ships with. If that "
+            "Put the settings above back to the values the plugin ships with. If that "
             "changes Resolution, the song is analysed again.";
 
         setupHeader (specHeader, "SPECTROGRAM");
@@ -1147,6 +1153,15 @@ public:
         paletteCombo.setTooltip (kTipPalette);
         addAndMakeVisible (paletteCombo);
 
+        setupLabel (rangeLabel, "Pitch range", kTipRange);
+        rangeCombo.addItem ("Full range",        1);
+        rangeCombo.addItem ("Follow chart",      2);
+        rangeCombo.addItem ("Chart + 1 octave",  3);
+        rangeCombo.addItem ("Chart + 2 octaves", 4);
+        styleCombo (rangeCombo);
+        rangeCombo.setTooltip (kTipRange);
+        addAndMakeVisible (rangeCombo);
+
         setupLabel (restoreLabel, "Defaults", kTipRestore);
         restoreBtn.setButtonText ("Restore");
         restoreBtn.setColour (juce::TextButton::buttonColourId,  juce::Colour (0xff2a2a2a));
@@ -1161,6 +1176,7 @@ public:
         brightSlider.onValueChange   = [this] { pushTuning(); };
         contrastSlider.onValueChange = [this] { pushTuning(); };
         paletteCombo.onChange       = [this] { pushTuning(); };
+        rangeCombo.onChange         = [this] { pushTuning(); };
         restoreBtn.onClick = [this]
         {
             if (cbs.setTuning) cbs.setTuning (rbspec::Tuning {});
@@ -1180,7 +1196,7 @@ public:
     // fit in two (it was 2 rows = room for three, which left a hole under "Ready.").
     static constexpr int kStatusH = 40;
     // Header + a 2-line note + the switch + a 2-line status + Regenerate, then the TUNING
-    // section (Resolution, Brightness, Contrast, Palette, Restore), padded.
+    // section (Resolution, Brightness, Contrast, Palette, Pitch range, Restore), padded.
     static constexpr int kH = 2 * settingsLayout::kPad
                             + settingsLayout::kHdrH + settingsLayout::kHdrGap
                             + 2 * settingsLayout::kRowH + settingsLayout::kRowGap  // note
@@ -1188,7 +1204,7 @@ public:
                             + kStatusH + settingsLayout::kRowGap                   // status
                             + (settingsLayout::kRowH + settingsLayout::kRowGap)      // Regenerate
                             + settingsLayout::kSecGap
-                            + settingsLayout::sectionH (5);                          // TUNING
+                            + settingsLayout::sectionH (6);                          // TUNING
 
     void resized() override
     {
@@ -1231,6 +1247,7 @@ public:
         layoutRow (brightLabel,   brightSlider);
         layoutRow (contrastLabel, contrastSlider);
         layoutRow (paletteLabel,  paletteCombo);
+        layoutRow (rangeLabel,    rangeCombo);
         layoutRow (restoreLabel,  restoreBtn, 90);
     }
 
@@ -1262,7 +1279,7 @@ private:
         // Tuning is live whenever the heatmap could be: set it up before switching on, or
         // adjust it while looking. Outside REAPER there is nothing for it to act on.
         juce::Component* const tuning[] { &resCombo, &brightSlider, &contrastSlider,
-                                          &paletteCombo, &restoreBtn };
+                                          &paletteCombo, &rangeCombo, &restoreBtn };
         for (auto* c : tuning)
             c->setEnabled (s.canUse);
     }
@@ -1277,6 +1294,7 @@ private:
         brightSlider.setValue      (t.gainDb,               juce::dontSendNotification);
         contrastSlider.setValue    (t.contrastPct,          juce::dontSendNotification);
         paletteCombo.setSelectedId ((int) t.palette + 1,    juce::dontSendNotification);
+        rangeCombo.setSelectedId   ((int) t.range + 1,      juce::dontSendNotification);
     }
 
     void pushTuning()
@@ -1291,6 +1309,7 @@ private:
         t.gainDb      = (float) brightSlider.getValue();
         t.contrastPct = juce::roundToInt (contrastSlider.getValue());
         t.palette     = (rbspec::Palette) (paletteCombo.getSelectedId() - 1);
+        t.range       = (rbspec::PitchRange) (rangeCombo.getSelectedId() - 1);
         cbs.setTuning (t);
     }
 
@@ -1300,8 +1319,9 @@ private:
     juce::ToggleButton showToggle;
     juce::TextButton   regenBtn { "Regenerate" };
 
-    juce::Label        tuneHeader, resLabel, brightLabel, contrastLabel, paletteLabel, restoreLabel;
-    juce::ComboBox     resCombo, paletteCombo;
+    juce::Label        tuneHeader, resLabel, brightLabel, contrastLabel, paletteLabel, rangeLabel,
+                       restoreLabel;
+    juce::ComboBox     resCombo, paletteCombo, rangeCombo;
     juce::Slider       brightSlider, contrastSlider;
     juce::TextButton   restoreBtn;
 
@@ -1670,7 +1690,8 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
     specTuning          = rbspec::sanitise (audioProcessor.savedSpecResolution.load(),
                                             audioProcessor.savedSpecGainDb.load(),
                                             audioProcessor.savedSpecContrastPct.load(),
-                                            audioProcessor.savedSpecPalette.load());
+                                            audioProcessor.savedSpecPalette.load(),
+                                            audioProcessor.savedSpecRange.load());
     latencyOffsetMs     = audioProcessor.savedLatencyOffsetMs;
     inputOffsetMs       = audioProcessor.savedInputOffsetMs;
     pixPerSec           = audioProcessor.savedPixPerSec;
@@ -2334,12 +2355,14 @@ void RBVocalSingAudioProcessorEditor::setSpectrogramTuning (const rbspec::Tuning
 {
     // Through the same sanitise a loaded session goes through, so the popup cannot store a
     // value the next load would refuse.
-    specTuning = rbspec::sanitise ((int) in.resolution, in.gainDb, in.contrastPct, (int) in.palette);
+    specTuning = rbspec::sanitise ((int) in.resolution, in.gainDb, in.contrastPct,
+                                   (int) in.palette, (int) in.range);
 
     audioProcessor.savedSpecResolution  = (int) specTuning.resolution;
     audioProcessor.savedSpecGainDb      = specTuning.gainDb;
     audioProcessor.savedSpecContrastPct = specTuning.contrastPct;
     audioProcessor.savedSpecPalette     = (int) specTuning.palette;
+    audioProcessor.savedSpecRange       = (int) specTuning.range;
 
     // Any change rebuilds the colour table and redraws the ring once - 256 entries and one
     // pass over the highway, not worth telling the settings apart for. The explicit repaint

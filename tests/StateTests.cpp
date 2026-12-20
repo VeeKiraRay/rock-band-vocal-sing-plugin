@@ -4,7 +4,7 @@
 #include <catch2/catch_approx.hpp>
 #include <vector>
 
-TEST_CASE ("state: all 29 persisted fields round-trip through a fresh processor", "[state]")
+TEST_CASE ("state: all 30 persisted fields round-trip through a fresh processor", "[state]")
 {
     RBVocalSingAudioProcessor proc;
     proc.vocalMode.store       ((int) VocalMode::Harmonies, std::memory_order_relaxed);
@@ -38,6 +38,7 @@ TEST_CASE ("state: all 29 persisted fields round-trip through a fresh processor"
     proc.savedSpecGainDb      = -6.0f;
     proc.savedSpecContrastPct = 80;
     proc.savedSpecPalette     = (int) rbspec::Palette::Muted;
+    proc.savedSpecRange       = (int) rbspec::PitchRange::ChartPlusOctave;
 
     juce::MemoryBlock block;
     proc.getStateInformation (block);
@@ -76,6 +77,7 @@ TEST_CASE ("state: all 29 persisted fields round-trip through a fresh processor"
     REQUIRE (proc2.savedSpecGainDb      == Catch::Approx (-6.0f));
     REQUIRE (proc2.savedSpecContrastPct == 80);
     REQUIRE (proc2.savedSpecPalette     == (int) rbspec::Palette::Muted);
+    REQUIRE (proc2.savedSpecRange       == (int) rbspec::PitchRange::ChartPlusOctave);
 }
 
 TEST_CASE ("state: the spectrogram tuning loads at the shipped defaults when absent",
@@ -98,12 +100,14 @@ TEST_CASE ("state: the spectrogram tuning loads at the shipped defaults when abs
     REQUIRE (proc.savedSpecGainDb      == Catch::Approx (d.gainDb));
     REQUIRE (proc.savedSpecContrastPct == d.contrastPct);
     REQUIRE (proc.savedSpecPalette     == (int) d.palette);
+    REQUIRE (proc.savedSpecRange       == (int) d.range);
 
     RBVocalSingAudioProcessor fresh;
     REQUIRE (fresh.savedSpecResolution  == (int) d.resolution);
     REQUIRE (fresh.savedSpecGainDb      == Catch::Approx (d.gainDb));
     REQUIRE (fresh.savedSpecContrastPct == d.contrastPct);
     REQUIRE (fresh.savedSpecPalette     == (int) d.palette);
+    REQUIRE (fresh.savedSpecRange       == (int) d.range);
 }
 
 TEST_CASE ("state: out-of-range spectrogram tuning is clamped, not trusted",
@@ -114,6 +118,7 @@ TEST_CASE ("state: out-of-range spectrogram tuning is clamped, not trusted",
     bad.setProperty ("specBright",   100.0, nullptr);
     bad.setProperty ("specContrast", -40,   nullptr);
     bad.setProperty ("specPalette",  3,     nullptr);
+    bad.setProperty ("specRange",    7,     nullptr);
 
     juce::MemoryBlock block;
     juce::AudioProcessor::copyXmlToBinary (*bad.createXml(), block);
@@ -126,6 +131,7 @@ TEST_CASE ("state: out-of-range spectrogram tuning is clamped, not trusted",
     REQUIRE (proc.savedSpecGainDb      == Catch::Approx (rbspec::kMaxGainDb));
     REQUIRE (proc.savedSpecContrastPct == rbspec::kMinContrastPct);
     REQUIRE (proc.savedSpecPalette     == (int) d.palette);
+    REQUIRE (proc.savedSpecRange       == (int) d.range);
 }
 
 TEST_CASE ("state: the spectrogram On switch is never saved", "[state][spectrogram]")

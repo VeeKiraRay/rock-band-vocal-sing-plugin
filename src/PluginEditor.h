@@ -242,17 +242,13 @@ private:
     // only the columns newly on screen and paint is two integer-offset blits. Updated in
     // paint rather than onFrame: paint's t is the only one guaranteed to match the blit,
     // and a settings change repaints without a frame tick.
-    void drawSpectrogram (juce::Graphics&, juce::Rectangle<int> area, double t);
+    // lo/hi is the axis drawHighway settled on for this frame: fixed for Full range, moving
+    // with the chart's sections for the Chart presets.
+    void drawSpectrogram (juce::Graphics&, juce::Rectangle<int> area, double t, float lo, float hi);
     // Every block the column at kpx needs has arrived, or never will (outside the song).
     bool specColumnSettled (std::int64_t kpx) const;
     void writeSpecColumn (juce::Image::BitmapData&, int x, std::int64_t kpx);
     void releaseSpectrogramImage();
-
-    // The axis while the heatmap is on: fixed, not animated per section, so the image only
-    // re-renders on resize. A (lo, hi) pair rather than the band constants inline, because
-    // range presets and an editable range are the planned follow-up.
-    int specLo { rbhighway::kVocalLow };
-    int specHi { rbhighway::kVocalHigh };
 
     // The popup's tuning rows, loaded from the processor's saved values. Brightness,
     // Contrast and Palette apply through a colour table, so a change never recomputes an
@@ -268,7 +264,7 @@ private:
     std::vector<rbspec::SampleRule> specRowMap;       // pitch row -> pixel row
     std::vector<std::uint8_t>       specColScratch;   // one column's levels, max over its span
     // What the ring was drawn for. Any change redraws every column.
-    int           specMapLo { 0 }, specMapHi { -1 };
+    float         specMapLo { 0.0f }, specMapHi { -1.0f };
     float         specRingPps    { -1.0f };
     std::uint32_t specRingLayout { 0 };
     std::uint32_t specRingVersion { 0 };   // cache version at the last update

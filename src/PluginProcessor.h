@@ -367,6 +367,7 @@ public:
     std::atomic<float>  savedSpecGainDb      { rbspec::Tuning{}.gainDb };       // Brightness
     std::atomic<int>    savedSpecContrastPct { rbspec::Tuning{}.contrastPct };  // Contrast
     std::atomic<int>    savedSpecPalette     { (int) rbspec::Tuning{}.palette };
+    std::atomic<int>    savedSpecRange       { (int) rbspec::Tuning{}.range };
 
 private:
     // VST3ClientExtensions — Reaper calls setIHostApplication to hand over its API

@@ -64,4 +64,22 @@ inline Range visibleRange (int rawLo, int rawHi)
     return { (float) lo, (float) hi };
 }
 
+// A range widened by `extra` semitones split evenly around it - for a view that wants room
+// beside the chart, such as the spectrogram's "Chart + 1 octave". Where one side meets the
+// band the range is shifted rather than cut, so the extra room is kept on the other side, and
+// it is never wider than the band itself.
+inline Range widenedRange (Range r, int extra)
+{
+    if (extra <= 0)
+        return r;
+
+    float lo = r.lo - (float) (extra / 2);
+    float hi = r.hi + (float) (extra - extra / 2);
+
+    if (lo < (float) kVocalLow)  { hi += (float) kVocalLow - lo;  lo = (float) kVocalLow; }
+    if (hi > (float) kVocalHigh) { lo -= hi - (float) kVocalHigh; hi = (float) kVocalHigh; }
+    lo = std::max (lo, (float) kVocalLow);   // wider than the band: the band
+    return { lo, hi };
+}
+
 } // namespace rbhighway

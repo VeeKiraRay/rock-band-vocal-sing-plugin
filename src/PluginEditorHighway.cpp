@@ -93,22 +93,6 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     };
 #endif
 
-    // The spectrogram replaces the plain background while it is shown. Hidden is the old path
-    // exactly; the ring image is released, while the analysed blocks stay on the processor,
-    // so showing it again redraws the ring from them in one pass.
-    const bool heatOn = audioProcessor.spectrogramOn;
-    if (heatOn)
-    {
-        drawSpectrogram (g, area, t);
-    }
-    else
-    {
-        if (specImage.isValid())
-            releaseSpectrogramImage();
-        g.setColour (kHighwayBg);
-        g.fillRect  (area);
-    }
-
     const auto& notes = audioProcessor.getChartNotes();
 
     // Chart-less capture. With no notes loaded the highway still draws its axis, the
@@ -138,29 +122,41 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     // axis stays put while a take is captured. The section loop below is inert there (no
     // sections), so the seed values survive it.
     //
-    // The spectrogram locks the axis to its own fixed range and skips the section loop: the
-    // heat is an image of a frequency range, so an animated axis would re-render all of it on
-    // every transition, and a fixed one leaves room for a second voice or an octave error to
-    // show. Draw-time octave wrapping then only fires outside that range, so the trail and the
-    // arrowhead sit at true pitch over a true-frequency background. Scoring's own wrap range
-    // (chartMinPitch/chartMaxPitch) is untouched.
-    float fMinP = heatOn    ? (float) specLo
-                : chartLess ? (float) rbhighway::kVocalLow  : (float) audioProcessor.chartMinPitch;
-    float fMaxP = heatOn    ? (float) specHi
-                : chartLess ? (float) rbhighway::kVocalHigh : (float) audioProcessor.chartMaxPitch;
+    // While the heatmap is shown, its Pitch range setting decides. Full range locks the axis
+    // to the whole band and skips the section loop: the heat is an image of a frequency range,
+    // so a fixed axis re-renders it only on a resize, and leaves room for a second voice or an
+    // octave error to show. The Chart presets keep the plain highway's sections, each widened
+    // by rbhighway::widenedRange for room beside the melody; every frame of a section
+    // transition then re-renders the whole heat image. Draw-time octave wrapping fires only
+    // outside the drawn range in every case, so over Full range the trail and arrowhead sit at
+    // true pitch on a true-frequency background. Scoring's own wrap range
+    // (chartMinPitch/chartMaxPitch) is untouched. With the heatmap hidden the widening is zero,
+    // so the plain highway is exactly what it was.
+    const bool heatOn    = audioProcessor.spectrogramOn;
+    const bool heatFixed = heatOn && specTuning.range == rbspec::PitchRange::Full;
+    const int  heatExtra = heatOn ? rbspec::extraSemitones (specTuning.range) : 0;
+    const auto shape     = [heatExtra] (rbhighway::Range r) { return rbhighway::widenedRange (r, heatExtra); };
+
+    const rbhighway::Range band { (float) rbhighway::kVocalLow, (float) rbhighway::kVocalHigh };
+    const rbhighway::Range seed = (heatFixed || chartLess)
+                                      ? band
+                                      : shape ({ (float) audioProcessor.chartMinPitch,
+                                                 (float) audioProcessor.chartMaxPitch });
+    float fMinP = seed.lo;
+    float fMaxP = seed.hi;
 
     const auto& sections = audioProcessor.getChartPitchSections();
-    for (int si = 0; ! heatOn && si < (int) sections.size(); ++si)
+    for (int si = 0; ! heatFixed && si < (int) sections.size(); ++si)
     {
         const auto& sec = sections[si];
         if (t < sec.startTime || t >= sec.endTime) continue;
 
-        const auto tgt = rbhighway::visibleRange (sec.minPitch, sec.maxPitch);
+        const auto tgt = shape (rbhighway::visibleRange (sec.minPitch, sec.maxPitch));
 
         if (si > 0 && t < sec.startTime + sec.transitionDur)
         {
             const auto& prev = sections[si - 1];
-            const auto  src  = rbhighway::visibleRange (prev.minPitch, prev.maxPitch);
+            const auto  src  = shape (rbhighway::visibleRange (prev.minPitch, prev.maxPitch));
 
             const float a = (float) (t - sec.startTime) / sec.transitionDur;
             const float s = a * a * (3.0f - 2.0f * a);  // smoothstep ease in/out
@@ -174,6 +170,22 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
             fMaxP = tgt.hi;
         }
         break;
+    }
+
+    // Drawn once the axis is known: the heat image is drawn for this frame's range.
+    // The spectrogram replaces the plain background while it is shown. Hidden is the old path
+    // exactly; the ring image is released, while the analysed blocks stay on the processor,
+    // so showing it again redraws the ring from them in one pass.
+    if (heatOn)
+    {
+        drawSpectrogram (g, area, t, fMinP, fMaxP);
+    }
+    else
+    {
+        if (specImage.isValid())
+            releaseSpectrogramImage();
+        g.setColour (kHighwayBg);
+        g.fillRect  (area);
     }
 
     const float phX   = (float) area.getX() + (float) area.getWidth() * 0.3f;
@@ -913,7 +925,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
 
 void RBVocalSingAudioProcessorEditor::drawSpectrogram (juce::Graphics& g,
                                                         juce::Rectangle<int> area,
-                                                        double t)
+                                                        double t, float lo, float hi)
 {
     const int W = area.getWidth();
     const int H = area.getHeight();
@@ -923,7 +935,8 @@ void RBVocalSingAudioProcessorEditor::drawSpectrogram (juce::Graphics& g,
     const auto& spec = audioProcessor.spectrogram;
 
     // Everything the pixels depend on besides the blocks themselves. Any change redraws every
-    // column; all of them are rare (a resize, a Note Speed change, a clear or span change).
+    // column. All are rare (a resize, a Note Speed change, a clear or span change) except the
+    // axis under a Chart pitch range, which moves on every frame of a section transition.
     bool redrawAll = false;
 
     if (! specImage.isValid() || specImage.getWidth() != W || specImage.getHeight() != H)
@@ -936,11 +949,12 @@ void RBVocalSingAudioProcessorEditor::drawSpectrogram (juce::Graphics& g,
         redrawAll = true;
     }
 
-    if (specMapLo != specLo || specMapHi != specHi || (int) specRowMap.size() != H)
+    // Exact comparison on purpose: this is change detection against the stored copy.
+    if (specMapLo != lo || specMapHi != hi || (int) specRowMap.size() != H)
     {
-        specRowMap = rbspec::buildRowToPixelMap (H, specLo, specHi);
-        specMapLo  = specLo;
-        specMapHi  = specHi;
+        specRowMap = rbspec::buildRowToPixelMap (H, lo, hi);
+        specMapLo  = lo;
+        specMapHi  = hi;
         redrawAll  = true;
     }
 
@@ -1066,8 +1080,8 @@ void RBVocalSingAudioProcessorEditor::releaseSpectrogramImage()
     specSlotKpx.clear();
     specSlotDone.clear();
     specRowMap.clear();
-    specMapLo   = 0;
-    specMapHi   = -1;
+    specMapLo   = 0.0f;
+    specMapHi   = -1.0f;
     specRingPps = -1.0f;
 }
 

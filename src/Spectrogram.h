@@ -360,10 +360,25 @@ inline ColourLut buildColourLut (Palette p, float gainDb, float rangeDb)
 }
 
 // ─── Settings ────────────────────────────────────────────────────────────────
+
+// How much of the pitch axis the highway shows while the heatmap is on. Full is the whole
+// vocal band, fixed: room for every voice and octave error, and the heat image only
+// re-renders on a resize. The Chart presets follow the chart's Range Shift sections like the
+// plain highway, optionally widened (rbhighway::widenedRange) to leave room for harmonies
+// and overtones beside the melody; each animated section change re-renders the whole image.
+enum class PitchRange { Full = 0, FollowChart = 1, ChartPlusOctave = 2, ChartPlusTwoOctaves = 3 };
+
+constexpr int extraSemitones (PitchRange r) noexcept
+{
+    return r == PitchRange::ChartPlusOctave     ? 12
+         : r == PitchRange::ChartPlusTwoOctaves ? 24
+                                                : 0;
+}
 // The heatmap's user settings, with the shipped defaults: the processor's saved values, the
 // popup's Restore and a fresh editor all start from a default-constructed Tuning, so a
 // default is changed here and nowhere else. Resolution changes the analysis (the whole song
-// is built again); the other three change only the colour table.
+// is built again); Pitch range changes the axis; the other three change only the colour
+// table.
 
 struct Tuning
 {
@@ -371,12 +386,14 @@ struct Tuning
     float      gainDb      { kDefaultGainDb };        // Brightness
     int        contrastPct { kDefaultContrastPct };   // Contrast
     Palette    palette     { Palette::Heat };   // stands apart from the background and bars better
+    PitchRange range       { PitchRange::Full };    // the axis while the heatmap is on
 };
 
 // A stored or typed-in Tuning brought inside the ranges the controls offer. Enum values
 // arrive as ints from saved state, so an unknown one falls back to the default rather than
 // being trusted.
-inline Tuning sanitise (int resolution, float gainDb, int contrastPct, int palette) noexcept
+inline Tuning sanitise (int resolution, float gainDb, int contrastPct, int palette,
+                        int range) noexcept
 {
     const Tuning d;
     Tuning t;
@@ -388,6 +405,9 @@ inline Tuning sanitise (int resolution, float gainDb, int contrastPct, int palet
     t.contrastPct = std::clamp (contrastPct, kMinContrastPct, kMaxContrastPct);
     t.palette     = (palette == (int) Palette::Muted || palette == (int) Palette::Heat)
                         ? (Palette) palette : d.palette;
+    t.range       = (range >= (int) PitchRange::Full
+                     && range <= (int) PitchRange::ChartPlusTwoOctaves)
+                        ? (PitchRange) range : d.range;
     return t;
 }
 

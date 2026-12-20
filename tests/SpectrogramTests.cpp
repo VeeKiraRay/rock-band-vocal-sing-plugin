@@ -52,6 +52,18 @@ TEST_CASE ("spectrogram: the analysis grid", "[spectrogram]")
     REQUIRE (windowLength (Resolution::PitchHarmonies) <= kFftSize);
 }
 
+TEST_CASE ("spectrogram: pitch range presets", "[spectrogram]")
+{
+    // Follow chart is the plain highway's range; the other two add an octave or two around it.
+    REQUIRE (extraSemitones (PitchRange::Full)                == 0);
+    REQUIRE (extraSemitones (PitchRange::FollowChart)         == 0);
+    REQUIRE (extraSemitones (PitchRange::ChartPlusOctave)     == 12);
+    REQUIRE (extraSemitones (PitchRange::ChartPlusTwoOctaves) == 24);
+
+    // Shipped as Full range: the fixed axis everything so far was tested on.
+    REQUIRE (Tuning{}.range == PitchRange::Full);
+}
+
 TEST_CASE ("spectrogram: pitch rows span the vocal band with a semitone to spare",
            "[spectrogram]")
 {
@@ -388,34 +400,37 @@ TEST_CASE ("spectrogram: tuning defaults and the sanitise rule", "[spectrogram]"
     SECTION ("in-range values pass through unchanged")
     {
         // Every value away from its default, so a fallback cannot pass for a pass-through.
-        const auto t = sanitise ((int) Resolution::PitchHarmonies, -9.0f, 70, (int) Palette::Muted);
+        const auto t = sanitise ((int) Resolution::PitchHarmonies, -9.0f, 70, (int) Palette::Muted,
+                                 (int) PitchRange::ChartPlusOctave);
         REQUIRE (t.resolution  == Resolution::PitchHarmonies);
         REQUIRE (t.gainDb      == Approx (-9.0f));
         REQUIRE (t.contrastPct == 70);
         REQUIRE (t.palette     == Palette::Muted);
+        REQUIRE (t.range       == PitchRange::ChartPlusOctave);
 
-        REQUIRE (sanitise ((int) Resolution::Combined, 0.0f, 50, 0).resolution
+        REQUIRE (sanitise ((int) Resolution::Combined, 0.0f, 50, 0, 0).resolution
                      == Resolution::Combined);
     }
 
     SECTION ("numbers are clamped, unknown enum values fall back to the default")
     {
-        const auto t = sanitise (7, 99.0f, -10, 5);
+        const auto t = sanitise (7, 99.0f, -10, 5, 9);
         REQUIRE (t.resolution  == d.resolution);
         REQUIRE (t.gainDb      == Approx (kMaxGainDb));
         REQUIRE (t.contrastPct == kMinContrastPct);
         REQUIRE (t.palette     == d.palette);
+        REQUIRE (t.range       == d.range);
 
-        REQUIRE (sanitise (-1, -99.0f, 999, -1).gainDb      == Approx (kMinGainDb));
-        REQUIRE (sanitise (-1, -99.0f, 999, -1).contrastPct == kMaxContrastPct);
-        REQUIRE (sanitise (-1, -99.0f, 999, -1).resolution  == d.resolution);
+        REQUIRE (sanitise (-1, -99.0f, 999, -1, -1).gainDb      == Approx (kMinGainDb));
+        REQUIRE (sanitise (-1, -99.0f, 999, -1, -1).contrastPct == kMaxContrastPct);
+        REQUIRE (sanitise (-1, -99.0f, 999, -1, -1).resolution  == d.resolution);
     }
 
     SECTION ("a non-number brightness falls back rather than poisoning the colour table")
     {
-        REQUIRE (sanitise (1, std::numeric_limits<float>::quiet_NaN(), 50, 0).gainDb
+        REQUIRE (sanitise (1, std::numeric_limits<float>::quiet_NaN(), 50, 0, 0).gainDb
                      == Approx (d.gainDb));
-        REQUIRE (sanitise (1, std::numeric_limits<float>::infinity(), 50, 0).gainDb
+        REQUIRE (sanitise (1, std::numeric_limits<float>::infinity(), 50, 0, 0).gainDb
                      == Approx (d.gainDb));
     }
 

@@ -89,3 +89,53 @@ TEST_CASE ("highway range: the axis is never inverted for any input pair", "[hig
             REQUIRE (r.hi <= (float) kVocalHigh);
         }
 }
+
+// ─── widenedRange - the spectrogram's "Chart + 1 / 2 octaves" ─────────────────
+
+TEST_CASE ("highway range: widening adds the room evenly around the section", "[highway]")
+{
+    using rbhighway::widenedRange;
+    const rbhighway::Range sec { 50.0f, 65.0f };
+
+    const auto one = widenedRange (sec, 12);
+    REQUIRE (one.lo == 44.0f);
+    REQUIRE (one.hi == 71.0f);
+
+    const auto none = widenedRange (sec, 0);   // Follow chart: the plain highway's range
+    REQUIRE (none.lo == sec.lo);
+    REQUIRE (none.hi == sec.hi);
+}
+
+TEST_CASE ("highway range: widening at a band edge shifts rather than cuts", "[highway]")
+{
+    // The extra room is the point of the preset, so a section near the bottom of the band
+    // gets all of it above instead of losing half to the clamp.
+    using rbhighway::widenedRange;
+
+    const auto low = widenedRange ({ 38.0f, 50.0f }, 12);
+    REQUIRE (low.lo == (float) kVocalLow);
+    REQUIRE (low.hi - low.lo == 24.0f);        // the section's 12 plus all 12 extra
+
+    const auto high = widenedRange ({ 72.0f, 82.0f }, 12);
+    REQUIRE (high.hi == (float) kVocalHigh);
+    REQUIRE (high.hi - high.lo == 22.0f);
+}
+
+TEST_CASE ("highway range: widening never escapes the band", "[highway]")
+{
+    using rbhighway::widenedRange;
+    for (int lo = kVocalLow; lo <= kVocalHigh; lo += 3)
+        for (int hi = lo + 1; hi <= kVocalHigh; hi += 5)
+            for (const int extra : { 12, 24 })
+            {
+                const auto r = widenedRange ({ (float) lo, (float) hi }, extra);
+                INFO (lo << ".." << hi << " + " << extra);
+                REQUIRE (r.lo >= (float) kVocalLow);
+                REQUIRE (r.hi <= (float) kVocalHigh);
+                REQUIRE (r.hi > r.lo);
+                // Either all the room fits, or the result is the whole band.
+                const bool fits = r.hi - r.lo == (float) (hi - lo + extra);
+                const bool band = r.lo == (float) kVocalLow && r.hi == (float) kVocalHigh;
+                REQUIRE ((fits || band));
+            }
+}

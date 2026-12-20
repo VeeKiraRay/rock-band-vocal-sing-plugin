@@ -8,7 +8,7 @@
 #include <thread>
 #include <utility>
 
-// rbspec::Analyzer and rbspec::Cache — the spectrogram overlay's analysis side.
+// rbspec::Analyzer and rbspec::Cache - the spectrogram overlay's analysis side.
 //
 // The analyzer is driven with synthesized audio at the read rate, indexed by integer sample
 // so window edges are exact. The cache is driven through a fake REAPER API that synthesizes
@@ -64,7 +64,17 @@ namespace
     }
 
     const Resolution kAllPresets[] { Resolution::NoteTiming, Resolution::Balanced,
-                                     Resolution::PitchHarmonies };
+                                     Resolution::PitchHarmonies, Resolution::Combined };
+
+    // Rows within dropDb of a line's peak: how wide the line draws.
+    int lineWidthRows (const std::vector<std::uint8_t>& rows, float dropDb)
+    {
+        const float peak = dequantiseDb (rows[(std::size_t) brightestRow (rows)]);
+        int n = 0;
+        for (const auto q : rows)
+            n += (dequantiseDb (q) >= peak - dropDb) ? 1 : 0;
+        return n;
+    }
 }
 
 TEST_CASE ("spectrogram analyzer: a sine lands on its lane at the right level",
@@ -120,7 +130,7 @@ TEST_CASE ("spectrogram analyzer: a burst's edges land within half a window",
 {
     // A 220 Hz burst over samples [8000, 12000): project 1.0 s to 1.5 s. A column sees the
     // burst exactly when its window overlaps it, so the picture can only smear an edge by
-    // half a window each way — the time resolution the preset trades away.
+    // half a window each way - the time resolution the preset trades away.
     const std::int64_t on = 8000, off = 12000;
     const Signal burst = sine (220.0, 0.5f, on, off);
 
@@ -655,6 +665,44 @@ TEST_CASE ("spectrogram cache: only an audio change marks it stale", "[spectrogr
     }
 }
 
+TEST_CASE ("spectrogram cache: hidden, it keeps everything and checks once on return",
+           "[spectrogram][cache]")
+{
+    // The overlay's switch only hides the heatmap, and nothing polls the cache meanwhile. The
+    // one validate() on showing it again must still see edits made in between, because it
+    // compares against the audio the blocks came from rather than against the last poll.
+    fake::reset (0.0, 6.0);
+    const ReaperApi api = fakeApiWithChunks();
+    Cache c { Cache::Threading::Inline };
+    c.attach (api, &trackA);
+    c.validate (-1.0);
+    c.build ({}, 0.0, kNoBudgetLimit);
+    REQUIRE (c.complete());
+    const int reads = fake::readCount;
+
+    SECTION ("an edit made while hidden is caught by the first check after")
+    {
+        fake::chunk = fake::itemChunk (0.25, false);   // moved, no report, no poll
+        fake::chunk = fake::itemChunk (0.50, true);    // moved again, and selected
+        REQUIRE (c.attach (api, &trackA));             // the same track: nothing to redo
+        REQUIRE (c.validate (-1.0));
+        REQUIRE (c.isStale());
+        REQUIRE (c.complete());                        // the old blocks are still shown
+    }
+
+    SECTION ("an edit undone while hidden is no change")
+    {
+        fake::chunk = fake::itemChunk (0.25, false);
+        fake::chunk = fake::itemChunk (0.0, true);     // back where it was; selection is harmless
+        fake::stateChanged = true;
+        REQUIRE (c.attach (api, &trackA));
+        REQUIRE_FALSE (c.validate (-1.0));
+        REQUIRE_FALSE (c.isStale());
+        REQUIRE (c.complete());
+        REQUIRE (fake::readCount == reads);            // showing it again read no audio
+    }
+}
+
 TEST_CASE ("spectrogram cache: a chunk too big for the first buffer is read whole",
            "[spectrogram][cache]")
 {
@@ -839,7 +887,81 @@ TEST_CASE ("spectrogram analyzer: cost per song", "[.bench]")
 
         const double usPerColumn = sec / kColumns * 1.0e6;
         const double secPerSong  = usPerColumn * (240.0 / kHopSec) / 1.0e6;   // 4 minutes
-        WARN ("window " << a.windowSize() << ": " << usPerColumn << " us/column, "
+        const int inner = innerWindowLength (preset);
+        WARN ("window " << a.windowSize() << (inner > 0 ? " + " + std::to_string (inner) : std::string())
+              << ": " << usPerColumn << " us/column, "
               << secPerSong << " s of analysis per 4-minute song");
+    }
+}
+
+TEST_CASE ("spectrogram analyzer: Combined keeps the sharp half of each window",
+           "[spectrogram][analyzer]")
+{
+    // The point of the preset, checked against the two it combines: lines as narrow as
+    // Pitch & harmonies, ends as crisp as Note timing.
+    Analyzer nt, ph, comb;
+    nt.prepare   (Resolution::NoteTiming);
+    ph.prepare   (Resolution::PitchHarmonies);
+    comb.prepare (Resolution::Combined);
+
+    SECTION ("a line is as narrow as Pitch & harmonies draws it")
+    {
+        const Signal tone = sine (220.0, 0.5f);
+        const int wNt   = lineWidthRows (columnAt (nt,   tone, 40000), 10.0f);
+        const int wPh   = lineWidthRows (columnAt (ph,   tone, 40000), 10.0f);
+        const int wComb = lineWidthRows (columnAt (comb, tone, 40000), 10.0f);
+        INFO ("rows within 10 dB: Note timing " << wNt << ", Pitch & harmonies " << wPh
+              << ", Combined " << wComb);
+
+        REQUIRE (wComb <= wPh);
+        REQUIRE (wNt   >= 3 * wComb);   // measured 13 vs 3: the blur Combined removes
+    }
+
+    SECTION ("two voices a semitone apart stay two lines")
+    {
+        // MIDI 52 and 53 (~165 / ~175 Hz): Note timing cannot separate them at all.
+        const Signal pair = [s1 = sine (pitchToHz (52.0), 0.3f), s2 = sine (pitchToHz (53.0), 0.3f)]
+                            (std::int64_t n) { return s1 (n) + s2 (n); };
+        const auto dip = [&] (Analyzer& a)
+        {
+            const auto rows = columnAt (a, pair, 40000);
+            const float peaks = std::min (dequantiseDb (rows[(std::size_t) rowOf (52.0)]),
+                                          dequantiseDb (rows[(std::size_t) rowOf (53.0)]));
+            return peaks - dequantiseDb (rows[(std::size_t) std::lround (rowForPitch (52.5))]);
+        };
+        INFO ("dip between the lines: Note timing " << dip (nt) << " dB, Pitch & harmonies "
+              << dip (ph) << " dB, Combined " << dip (comb) << " dB");
+
+        REQUIRE (dip (nt)   <  1.0f);              // one blob
+        REQUIRE (dip (comb) >= dip (ph) - 0.5f);   // measured 3.5 dB both
+        REQUIRE (dip (comb) >= 3.0f);
+    }
+
+    SECTION ("a burst's edges land within half the Note timing window")
+    {
+        // As the generic burst case, but against the inner window: a column whose inner
+        // window misses the burst is floor in Combined, even though its outer window - the
+        // one Pitch & harmonies draws alone - still overlaps it.
+        const std::int64_t on = 8000, off = 12000;
+        const Signal burst = sine (220.0, 0.5f, on, off);
+        const int    half  = windowLength (Resolution::NoteTiming) / 2;
+
+        int trimmed = 0;   // columns Pitch & harmonies lights up that Combined leaves dark
+        for (std::int64_t c = 0; c * kHopSamples < 16000; ++c)
+        {
+            const std::int64_t centre = c * kHopSamples;
+            const auto rows = columnAt (comb, burst, centre);
+            INFO ("column centred on sample " << centre);
+
+            if (centre + half - 1 < on || centre - half >= off)
+            {
+                REQUIRE (allFloor (rows.data()));
+                trimmed += allFloor (columnAt (ph, burst, centre).data()) ? 0 : 1;
+            }
+        }
+
+        // Pitch & harmonies smears each edge by 1024 - 256 samples more than Note timing:
+        // 768 samples = 19 columns a side.
+        REQUIRE (trimmed == 2 * ((windowLength (Resolution::PitchHarmonies) / 2 - half) / kHopSamples));
     }
 }

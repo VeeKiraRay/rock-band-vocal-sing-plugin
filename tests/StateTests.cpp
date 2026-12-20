@@ -4,7 +4,7 @@
 #include <catch2/catch_approx.hpp>
 #include <vector>
 
-TEST_CASE ("state: all 25 persisted fields round-trip through a fresh processor", "[state]")
+TEST_CASE ("state: all 29 persisted fields round-trip through a fresh processor", "[state]")
 {
     RBVocalSingAudioProcessor proc;
     proc.vocalMode.store       ((int) VocalMode::Harmonies, std::memory_order_relaxed);
@@ -33,6 +33,11 @@ TEST_CASE ("state: all 25 persisted fields round-trip through a fresh processor"
     proc.advMinNoteLen.store       (0.070,  std::memory_order_relaxed);
     proc.advMaxGapMerge.store      (0.140,  std::memory_order_relaxed);
     proc.advSplitHysteresis.store  (0.400,  std::memory_order_relaxed);
+    // Spectrogram tuning, each away from its default.
+    proc.savedSpecResolution  = (int) rbspec::Resolution::PitchHarmonies;
+    proc.savedSpecGainDb      = -6.0f;
+    proc.savedSpecContrastPct = 80;
+    proc.savedSpecPalette     = (int) rbspec::Palette::Muted;
 
     juce::MemoryBlock block;
     proc.getStateInformation (block);
@@ -67,6 +72,80 @@ TEST_CASE ("state: all 25 persisted fields round-trip through a fresh processor"
     REQUIRE (proc2.advMinNoteLen.load()       == Catch::Approx (0.070));
     REQUIRE (proc2.advMaxGapMerge.load()      == Catch::Approx (0.140));
     REQUIRE (proc2.advSplitHysteresis.load()  == Catch::Approx (0.400));
+    REQUIRE (proc2.savedSpecResolution  == (int) rbspec::Resolution::PitchHarmonies);
+    REQUIRE (proc2.savedSpecGainDb      == Catch::Approx (-6.0f));
+    REQUIRE (proc2.savedSpecContrastPct == 80);
+    REQUIRE (proc2.savedSpecPalette     == (int) rbspec::Palette::Muted);
+}
+
+TEST_CASE ("state: the spectrogram tuning loads at the shipped defaults when absent",
+           "[state][spectrogram]")
+{
+    // A session from before the overlay has none of the four keys. It must come back on the
+    // same defaults a fresh instance has, which are rbspec::Tuning's, so a default changed
+    // there reaches every path at once.
+    juce::ValueTree legacy ("RBVocalSingState");
+    legacy.setProperty ("latencyMs", 40, nullptr);
+
+    juce::MemoryBlock block;
+    juce::AudioProcessor::copyXmlToBinary (*legacy.createXml(), block);
+
+    RBVocalSingAudioProcessor proc;
+    proc.setStateInformation (block.getData(), (int) block.getSize());
+
+    const rbspec::Tuning d;
+    REQUIRE (proc.savedSpecResolution  == (int) d.resolution);
+    REQUIRE (proc.savedSpecGainDb      == Catch::Approx (d.gainDb));
+    REQUIRE (proc.savedSpecContrastPct == d.contrastPct);
+    REQUIRE (proc.savedSpecPalette     == (int) d.palette);
+
+    RBVocalSingAudioProcessor fresh;
+    REQUIRE (fresh.savedSpecResolution  == (int) d.resolution);
+    REQUIRE (fresh.savedSpecGainDb      == Catch::Approx (d.gainDb));
+    REQUIRE (fresh.savedSpecContrastPct == d.contrastPct);
+    REQUIRE (fresh.savedSpecPalette     == (int) d.palette);
+}
+
+TEST_CASE ("state: out-of-range spectrogram tuning is clamped, not trusted",
+           "[state][spectrogram]")
+{
+    juce::ValueTree bad ("RBVocalSingState");
+    bad.setProperty ("specRes",      9,     nullptr);
+    bad.setProperty ("specBright",   100.0, nullptr);
+    bad.setProperty ("specContrast", -40,   nullptr);
+    bad.setProperty ("specPalette",  3,     nullptr);
+
+    juce::MemoryBlock block;
+    juce::AudioProcessor::copyXmlToBinary (*bad.createXml(), block);
+
+    RBVocalSingAudioProcessor proc;
+    proc.setStateInformation (block.getData(), (int) block.getSize());
+
+    const rbspec::Tuning d;
+    REQUIRE (proc.savedSpecResolution  == (int) d.resolution);
+    REQUIRE (proc.savedSpecGainDb      == Catch::Approx (rbspec::kMaxGainDb));
+    REQUIRE (proc.savedSpecContrastPct == rbspec::kMinContrastPct);
+    REQUIRE (proc.savedSpecPalette     == (int) d.palette);
+}
+
+TEST_CASE ("state: the spectrogram On switch is never saved", "[state][spectrogram]")
+{
+    // Session-only by design: the heatmap is built from the audio each session, so a
+    // remembered "on" would start a build every time the project opened.
+    // Checked by what is written rather than by key name: the saved bytes must not change
+    // with the switch at all, whatever a future key would be called.
+    RBVocalSingAudioProcessor proc;
+    juce::MemoryBlock off;
+    proc.getStateInformation (off);
+
+    proc.spectrogramOn = true;
+    juce::MemoryBlock block;
+    proc.getStateInformation (block);
+    REQUIRE (block == off);
+
+    RBVocalSingAudioProcessor proc2;
+    proc2.setStateInformation (block.getData(), (int) block.getSize());
+    REQUIRE (proc2.spectrogramOn == false);
 }
 
 TEST_CASE ("state: garbage bytes are rejected without crashing, defaults intact", "[state]")

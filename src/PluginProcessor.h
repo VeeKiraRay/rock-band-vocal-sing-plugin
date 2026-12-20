@@ -182,7 +182,9 @@ public:
 
     // ── Spectrogram overlay -- UI thread only ───────────────────────────────────
     // Owned here rather than by the editor so closing the FX window keeps both the switch
-    // and the analysed blocks; the editor only drives the build. The switch is deliberately
+    // and the analysed blocks; the editor only drives the build. The switch shows and hides
+    // the heatmap - the blocks are kept while it is off, so turning it back on is instant -
+    // and goes with the instance like the blocks do. The switch is deliberately
     // session-only — absent from get/setStateInformation — because the cache does not
     // survive the plugin instance, so a persisted On would start a whole-song analysis on
     // every project open. Declared after reaperApi, whose address the cache's reader holds.
@@ -358,6 +360,13 @@ public:
                                                         // not gate the tuning above.
     std::atomic<bool>   savedStemMode        { false };  // offline stem tools on the
                                                          // editor (cursor readout)
+    // Spectrogram overlay tuning (rbspec::Tuning, defaults from there). The overlay's On
+    // switch is deliberately not saved: the heatmap is built from the audio each session, so
+    // a remembered "on" would start a build every time the project opened.
+    std::atomic<int>    savedSpecResolution  { (int) rbspec::Tuning{}.resolution };
+    std::atomic<float>  savedSpecGainDb      { rbspec::Tuning{}.gainDb };       // Brightness
+    std::atomic<int>    savedSpecContrastPct { rbspec::Tuning{}.contrastPct };  // Contrast
+    std::atomic<int>    savedSpecPalette     { (int) rbspec::Tuning{}.palette };
 
 private:
     // VST3ClientExtensions — Reaper calls setIHostApplication to hand over its API

@@ -52,7 +52,15 @@ constexpr int kNumBins  = kFftSize / 2 + 1;
 // The time-vs-pitch trade, named by what it is for. A long window resolves low notes and
 // close harmonies but smears note edges; a short one does the opposite. Same trade as the
 // FFT size in REAPER's own spectrogram.
-enum class Resolution { NoteTiming = 0, Balanced = 1, PitchHarmonies = 2 };
+//
+// Combined sidesteps the trade by running both ends of it. The Pitch & harmonies window
+// gives each line its narrow pitch width; the Note timing window, centred inside it, knows
+// where the sound really starts and stops. Both are centred on the column's time and land
+// on the same rows, and a sine reads the same level through either (the analyzer's
+// normalisation), so the two differ only in blur, never in position - which is what lets a
+// per-cell minimum keep the sharper of each: a cell is bright only where both agree there
+// is sound. Twice the transforms; the stored blocks are the same size.
+enum class Resolution { NoteTiming = 0, Balanced = 1, PitchHarmonies = 2, Combined = 3 };
 
 constexpr int windowLength (Resolution r) noexcept
 {
@@ -61,8 +69,15 @@ constexpr int windowLength (Resolution r) noexcept
         case Resolution::NoteTiming:     return 512;    //  64 ms
         case Resolution::Balanced:       return 1024;   // 128 ms
         case Resolution::PitchHarmonies: return 2048;   // 256 ms
+        case Resolution::Combined:       return 2048;   // the audio a column reads: the longer window
     }
     return 1024;
+}
+
+// Combined's second window, centred inside the first. 0 for every other preset.
+constexpr int innerWindowLength (Resolution r) noexcept
+{
+    return r == Resolution::Combined ? windowLength (Resolution::NoteTiming) : 0;
 }
 
 // ─── Pitch rows ──────────────────────────────────────────────────────────────
@@ -235,14 +250,39 @@ enum class Palette { Muted = 0, Heat = 1 };
 // is JUCE, so the value is restated here and a test pins the two together.
 constexpr std::uint32_t kBackgroundArgb = 0xff080818;
 
-// Displayed-range settings, in dB. Brightness lifts every level (gain); Contrast is the
-// span from black to the palette's top, so a narrower one makes faint harmonics pop.
+// Displayed-range settings, in dB. Brightness lifts every level (gain); the range is the
+// span of levels spread across the palette, centred on kContrastPivotDb.
 constexpr float kMinGainDb      = -24.0f;
 constexpr float kMaxGainDb      =  24.0f;
-constexpr float kDefaultGainDb  =   0.0f;
+constexpr float kGainStepDb     =   3.0f;
+constexpr float kDefaultGainDb  =   9.0f;   // picked on a real stem: the pitch curves read better
 constexpr float kMinRangeDb     =  30.0f;
 constexpr float kMaxRangeDb     =  90.0f;
-constexpr float kDefaultRangeDb =  60.0f;
+
+// The level (before Brightness) that stays mid-palette at every Contrast. Contrast works from
+// the middle, like an image editor's: more of it spreads the levels above the pivot further
+// up the palette and those below it further down, so the voice's lines get brighter *and*
+// their faint edges drop into the background. An earlier version anchored the top instead,
+// which made more contrast only ever darken - lines thinned and dimmed, nothing popped
+// (found in REAPER, 2026-12-20). -30 dB is the middle of the 60 dB span at 50 %, so 50 % is
+// exactly that earlier picture: 0 dB at the top, -60 dB at the background.
+constexpr float kContrastPivotDb = -30.0f;
+
+// The range is offered as Contrast, a percentage, because a dB span runs the wrong way for a
+// control with that name: a wider span is *less* contrast. 0 % is the widest span (faint
+// detail shows, the lines are dimmer and the background busier), 100 % the narrowest (bright
+// lines, faint detail gone), linear in dB between them.
+constexpr int kMinContrastPct     = 0;
+constexpr int kMaxContrastPct     = 100;
+constexpr int kContrastStepPct    = 10;
+constexpr int kDefaultContrastPct = 50;
+
+inline float rangeDbForContrast (int contrastPct) noexcept
+{
+    const float c = (float) std::clamp (contrastPct, kMinContrastPct, kMaxContrastPct)
+                  / (float) (kMaxContrastPct - kMinContrastPct);
+    return kMaxRangeDb - (kMaxRangeDb - kMinRangeDb) * c;
+}
 
 using ColourLut = std::array<std::uint32_t, 256>;
 
@@ -311,12 +351,49 @@ inline ColourLut buildColourLut (Palette p, float gainDb, float rangeDb)
     ColourLut lut {};
     for (int q = 0; q < 256; ++q)
     {
-        const float v   = std::clamp ((dequantiseDb ((std::uint8_t) q) + gainDb + range) / range,
-                                      0.0f, 1.0f);
+        const float lvl = dequantiseDb ((std::uint8_t) q) + gainDb;
+        const float v   = std::clamp (0.5f + (lvl - kContrastPivotDb) / range, 0.0f, 1.0f);
         lut[(std::size_t) q] = palette[(std::size_t) std::lround (v * 255.0f)];
     }
     lut[0] = palette[0];   // silence is the background, whatever the gain
     return lut;
+}
+
+// ─── Settings ────────────────────────────────────────────────────────────────
+// The heatmap's user settings, with the shipped defaults: the processor's saved values, the
+// popup's Restore and a fresh editor all start from a default-constructed Tuning, so a
+// default is changed here and nowhere else. Resolution changes the analysis (the whole song
+// is built again); the other three change only the colour table.
+
+struct Tuning
+{
+    Resolution resolution  { Resolution::Combined };  // picked in REAPER: the best of both
+    float      gainDb      { kDefaultGainDb };        // Brightness
+    int        contrastPct { kDefaultContrastPct };   // Contrast
+    Palette    palette     { Palette::Heat };   // stands apart from the background and bars better
+};
+
+// A stored or typed-in Tuning brought inside the ranges the controls offer. Enum values
+// arrive as ints from saved state, so an unknown one falls back to the default rather than
+// being trusted.
+inline Tuning sanitise (int resolution, float gainDb, int contrastPct, int palette) noexcept
+{
+    const Tuning d;
+    Tuning t;
+    t.resolution  = (resolution >= (int) Resolution::NoteTiming
+                     && resolution <= (int) Resolution::Combined)
+                        ? (Resolution) resolution : d.resolution;
+    t.gainDb      = std::isfinite (gainDb) ? std::clamp (gainDb, kMinGainDb, kMaxGainDb)
+                                           : d.gainDb;
+    t.contrastPct = std::clamp (contrastPct, kMinContrastPct, kMaxContrastPct);
+    t.palette     = (palette == (int) Palette::Muted || palette == (int) Palette::Heat)
+                        ? (Palette) palette : d.palette;
+    return t;
+}
+
+inline ColourLut buildColourLut (const Tuning& t)
+{
+    return buildColourLut (t.palette, t.gainDb, rangeDbForContrast (t.contrastPct));
 }
 
 // ─── Blocks ──────────────────────────────────────────────────────────────────

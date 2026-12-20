@@ -2,6 +2,8 @@
 #include "EditorVisuals.h"   // kHighwayBg — the colour every palette must start on
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
+#include <cmath>
+#include <limits>
 #include <string>
 
 // rbspec — the pure rules behind the spectrogram overlay. The load-bearing cases are the
@@ -39,6 +41,12 @@ TEST_CASE ("spectrogram: the analysis grid", "[spectrogram]")
     REQUIRE (windowLength (Resolution::NoteTiming)     == 512);
     REQUIRE (windowLength (Resolution::Balanced)       == 1024);
     REQUIRE (windowLength (Resolution::PitchHarmonies) == 2048);
+
+    // Combined reads what Pitch & harmonies reads, with Note timing's window inside it; the
+    // single-window presets have no inner window.
+    REQUIRE (windowLength (Resolution::Combined)      == windowLength (Resolution::PitchHarmonies));
+    REQUIRE (innerWindowLength (Resolution::Combined) == windowLength (Resolution::NoteTiming));
+    REQUIRE (innerWindowLength (Resolution::Balanced) == 0);
 
     // Every preset's window fits the transform it is zero-padded into.
     REQUIRE (windowLength (Resolution::PitchHarmonies) <= kFftSize);
@@ -302,6 +310,123 @@ TEST_CASE ("spectrogram: colour lut maps the displayed range onto the palette",
     {
         const auto extreme = buildColourLut (Palette::Heat, kMaxGainDb, kMinRangeDb);
         REQUIRE (extreme[0] == kBackgroundArgb);
+    }
+}
+
+TEST_CASE ("spectrogram: Contrast runs the way its name says", "[spectrogram]")
+{
+    // Shown as a percentage because the dB span it sets runs the other way: a wider span is
+    // less contrast. The ends and the middle are pinned to the dB range the LUT takes.
+    REQUIRE (rangeDbForContrast (kMinContrastPct)     == Approx (kMaxRangeDb));
+    REQUIRE (rangeDbForContrast (kMaxContrastPct)     == Approx (kMinRangeDb));
+    REQUIRE (rangeDbForContrast (kDefaultContrastPct) == Approx (60.0f));
+
+    for (int c = kMinContrastPct + kContrastStepPct; c <= kMaxContrastPct; c += kContrastStepPct)
+        REQUIRE (rangeDbForContrast (c) < rangeDbForContrast (c - kContrastStepPct));
+
+    SECTION ("out-of-range input lands on the nearest end")
+    {
+        REQUIRE (rangeDbForContrast (-50) == Approx (kMaxRangeDb));
+        REQUIRE (rangeDbForContrast (500) == Approx (kMinRangeDb));
+    }
+
+    SECTION ("more contrast brightens what is above the pivot and darkens what is below")
+    {
+        // Working from the middle is the point: the voice's lines get brighter while their
+        // faint edges fade. Anchored at the top, more contrast could only darken.
+        Tuning lo, hi;
+        lo.contrastPct = 20;
+        hi.contrastPct = 80;
+        const auto a = buildColourLut (lo);
+        const auto b = buildColourLut (hi);
+
+        bool someBrighter = false, someDarker = false;
+        for (std::size_t q = 1; q < 256; ++q)
+        {
+            const float lvl = dequantiseDb ((std::uint8_t) q) + lo.gainDb;
+            if (lvl > kContrastPivotDb)
+                REQUIRE (luminance (b[q]) >= luminance (a[q]));
+            else if (lvl < kContrastPivotDb)
+                REQUIRE (luminance (b[q]) <= luminance (a[q]));
+            someBrighter = someBrighter || luminance (b[q]) > luminance (a[q]);
+            someDarker   = someDarker   || luminance (b[q]) < luminance (a[q]);
+        }
+        REQUIRE (someBrighter);
+        REQUIRE (someDarker);
+    }
+
+    SECTION ("at 50 % the scale is the original one, so changing the pivot moved nothing")
+    {
+        // 0 dB at the top of the palette and -60 dB at the background, before Brightness.
+        Tuning t;
+        t.gainDb      = 0.0f;
+        t.contrastPct = 50;
+        t.palette     = Palette::Muted;
+        const auto lut     = buildColourLut (t);
+        const auto palette = buildPalette (Palette::Muted);
+        REQUIRE (lut[quantiseDb (0.0f)]   == palette[255]);
+        REQUIRE (lut[quantiseDb (-30.0f)] == palette[128]);
+        REQUIRE (lut[quantiseDb (-60.0f)] == palette[0]);
+    }
+}
+
+TEST_CASE ("spectrogram: tuning defaults and the sanitise rule", "[spectrogram]")
+{
+    const Tuning d;
+
+    SECTION ("the defaults are inside every range the controls offer")
+    {
+        REQUIRE (d.gainDb      >= kMinGainDb);
+        REQUIRE (d.gainDb      <= kMaxGainDb);
+        REQUIRE (d.contrastPct >= kMinContrastPct);
+        REQUIRE (d.contrastPct <= kMaxContrastPct);
+        // ...and on a stepper's grid, or the first click would land somewhere odd.
+        REQUIRE (std::fmod (d.gainDb - kMinGainDb, kGainStepDb) == Approx (0.0f));
+        REQUIRE ((d.contrastPct - kMinContrastPct) % kContrastStepPct == 0);
+    }
+
+    SECTION ("in-range values pass through unchanged")
+    {
+        // Every value away from its default, so a fallback cannot pass for a pass-through.
+        const auto t = sanitise ((int) Resolution::PitchHarmonies, -9.0f, 70, (int) Palette::Muted);
+        REQUIRE (t.resolution  == Resolution::PitchHarmonies);
+        REQUIRE (t.gainDb      == Approx (-9.0f));
+        REQUIRE (t.contrastPct == 70);
+        REQUIRE (t.palette     == Palette::Muted);
+
+        REQUIRE (sanitise ((int) Resolution::Combined, 0.0f, 50, 0).resolution
+                     == Resolution::Combined);
+    }
+
+    SECTION ("numbers are clamped, unknown enum values fall back to the default")
+    {
+        const auto t = sanitise (7, 99.0f, -10, 5);
+        REQUIRE (t.resolution  == d.resolution);
+        REQUIRE (t.gainDb      == Approx (kMaxGainDb));
+        REQUIRE (t.contrastPct == kMinContrastPct);
+        REQUIRE (t.palette     == d.palette);
+
+        REQUIRE (sanitise (-1, -99.0f, 999, -1).gainDb      == Approx (kMinGainDb));
+        REQUIRE (sanitise (-1, -99.0f, 999, -1).contrastPct == kMaxContrastPct);
+        REQUIRE (sanitise (-1, -99.0f, 999, -1).resolution  == d.resolution);
+    }
+
+    SECTION ("a non-number brightness falls back rather than poisoning the colour table")
+    {
+        REQUIRE (sanitise (1, std::numeric_limits<float>::quiet_NaN(), 50, 0).gainDb
+                     == Approx (d.gainDb));
+        REQUIRE (sanitise (1, std::numeric_limits<float>::infinity(), 50, 0).gainDb
+                     == Approx (d.gainDb));
+    }
+
+    SECTION ("the Tuning overload builds the same table as the three-value one")
+    {
+        Tuning t;
+        t.gainDb      = 6.0f;
+        t.contrastPct = 30;
+        t.palette     = Palette::Heat;
+        REQUIRE (buildColourLut (t)
+                     == buildColourLut (Palette::Heat, 6.0f, rangeDbForContrast (30)));
     }
 }
 

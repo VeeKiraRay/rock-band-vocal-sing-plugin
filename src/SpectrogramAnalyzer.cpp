@@ -22,37 +22,71 @@ Analyzer::Analyzer()
     prepare (Resolution::Balanced);
 }
 
-void Analyzer::prepare (Resolution r)
+namespace
 {
-    res = r;
-    win = windowLength (r);
-
-    // Periodic Hann: its peak sits exactly at sample win / 2, which is what makes that
-    // sample the column's time (blockInputStart relies on it).
-    hann.resize ((std::size_t) win);
-    for (int i = 0; i < win; ++i)
-        hann[(std::size_t) i] = 0.5f - 0.5f * (float) std::cos (2.0 * juce::MathConstants<double>::pi
-                                                                * i / win);
+    // Periodic Hann: its peak sits exactly at sample n / 2, which is what makes that sample
+    // the column's time (blockInputStart relies on it, and Combined's inner window is
+    // centred on the same sample).
+    std::vector<float> periodicHann (int n)
+    {
+        std::vector<float> w ((std::size_t) n);
+        for (int i = 0; i < n; ++i)
+            w[(std::size_t) i] = 0.5f - 0.5f * (float) std::cos (2.0 * juce::MathConstants<double>::pi
+                                                                * i / n);
+        return w;
+    }
 
     // A sine of amplitude A lands in its bin with magnitude A * sum(w) / 2, and a periodic
-    // Hann sums to win / 2. Scaling by 4 / win makes a full-scale sine read 0 dB at every
-    // window length, so switching preset does not change how bright the picture is.
-    norm = 4.0f / (float) win;
+    // Hann sums to n / 2. Scaling by 4 / n makes a full-scale sine read 0 dB at every window
+    // length, so switching preset does not change how bright the picture is - and Combined's
+    // two windows read a held note at the same level, so their minimum compares like with
+    // like.
+    float hannScale (int n) { return 4.0f / (float) n; }
 }
 
-void Analyzer::analyseColumn (const float* windowStart, std::uint8_t* rowsOut)
+void Analyzer::prepare (Resolution r)
 {
-    // Zero-padded: only the first win samples carry audio, the rest of the transform (and
-    // the second half juce::dsp::FFT uses as working space) must be clean.
+    res  = r;
+    win  = windowLength (r);
+    hann = periodicHann (win);
+    norm = hannScale (win);
+
+    const int inner = innerWindowLength (r);
+    innerHann = inner > 0 ? periodicHann (inner) : std::vector<float> {};
+    innerNorm = inner > 0 ? hannScale (inner) : 0.0f;
+    innerRows.assign (inner > 0 ? (std::size_t) kNumRows : 0, 0);
+}
+
+void Analyzer::transform (const float* samples, const std::vector<float>& window, float scale,
+                          std::uint8_t* rowsOut)
+{
+    // Zero-padded: only the first window.size() samples carry audio, the rest of the
+    // transform (and the second half juce::dsp::FFT uses as working space) must be clean.
     std::fill (fftBuffer.begin(), fftBuffer.end(), 0.0f);
-    for (int i = 0; i < win; ++i)
-        fftBuffer[(std::size_t) i] = windowStart[i] * hann[(std::size_t) i];
+    for (std::size_t i = 0; i < window.size(); ++i)
+        fftBuffer[i] = samples[i] * window[i];
 
     fft.performFrequencyOnlyForwardTransform (fftBuffer.data(), true);
 
     for (int r = 0; r < kNumRows; ++r)
         rowsOut[r] = quantiseMagnitude (applyRule (binToRow[(std::size_t) r], fftBuffer.data(), 0.0f)
-                                        * norm);
+                                        * scale);
+}
+
+void Analyzer::analyseColumn (const float* windowStart, std::uint8_t* rowsOut)
+{
+    transform (windowStart, hann, norm, rowsOut);
+
+    if (innerHann.empty())
+        return;
+
+    // The inner window sits centred in the outer one, so both describe the column's time.
+    const int offset = (win - (int) innerHann.size()) / 2;
+    transform (windowStart + offset, innerHann, innerNorm, innerRows.data());
+
+    // Levels are quantised dB, so the minimum of the bytes is the minimum in dB.
+    for (int r = 0; r < kNumRows; ++r)
+        rowsOut[r] = std::min (rowsOut[r], innerRows[(std::size_t) r]);
 }
 
 void Analyzer::analyseBlock (const float* input, std::uint8_t* levelsOut)
@@ -204,7 +238,7 @@ void Cache::detach()
     ++ver;
     ++layoutVer;
 
-    // Switched off: the thread goes too, and with it anything queued. Joining waits for the
+    // Detached: the thread goes too, and with it anything queued. Joining waits for the
     // block in progress at most, and the next build starts a fresh one.
     worker.reset();
     inFlight = 0;

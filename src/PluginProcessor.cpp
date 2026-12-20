@@ -279,6 +279,10 @@ void RBVocalSingAudioProcessor::getStateInformation (juce::MemoryBlock& destData
     state.setProperty ("noteMarkings",   savedNoteMarkings.load(),     nullptr);
     state.setProperty ("lyricMode",      savedLyricMode.load(),        nullptr);
     state.setProperty ("stemMode",      savedStemMode.load(),         nullptr);
+    state.setProperty ("specRes",        savedSpecResolution.load(),   nullptr);
+    state.setProperty ("specBright",     (double) savedSpecGainDb.load(), nullptr);
+    state.setProperty ("specContrast",   savedSpecContrastPct.load(),  nullptr);
+    state.setProperty ("specPalette",    savedSpecPalette.load(),      nullptr);
     state.setProperty ("renderer",       savedRenderer.load(),         nullptr);
     auto xml = state.createXml();
     copyXmlToBinary (*xml, destData);
@@ -341,6 +345,21 @@ void RBVocalSingAudioProcessor::setStateInformation (const void* data, int size)
     savedNoteMarkings    =        (int)    state.getProperty ("noteMarkings",   3);
     savedLyricMode       =        (int)    state.getProperty ("lyricMode",      0);
     savedStemMode        =        (bool)   state.getProperty ("stemMode",      false);
+
+    // Spectrogram tuning: absent keys (a session from before the overlay) take the shipped
+    // defaults, and anything out of range is clamped rather than trusted.
+    {
+        const rbspec::Tuning d;
+        const auto t = rbspec::sanitise (
+            (int)            state.getProperty ("specRes",      (int) d.resolution),
+            (float) (double) state.getProperty ("specBright",   (double) d.gainDb),
+            (int)            state.getProperty ("specContrast", d.contrastPct),
+            (int)            state.getProperty ("specPalette",  (int) d.palette));
+        savedSpecResolution  = (int) t.resolution;
+        savedSpecGainDb      = t.gainDb;
+        savedSpecContrastPct = t.contrastPct;
+        savedSpecPalette     = (int) t.palette;
+    }
     savedRenderer        =        (int)    state.getProperty ("renderer",       0);
 }
 

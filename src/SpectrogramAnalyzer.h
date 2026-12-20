@@ -27,7 +27,8 @@ class Analyzer
 public:
     Analyzer();
 
-    // Sets the window length for a Resolution preset. Cheap; the FFT itself is fixed-size.
+    // Sets the window length for a Resolution preset (two windows for Combined). Cheap; the
+    // FFT itself is fixed-size.
     void prepare (Resolution r);
 
     Resolution resolution() const noexcept { return res; }
@@ -44,7 +45,8 @@ public:
     }
 
     // One column. windowStart points at windowSize() samples, whose centre is the column's
-    // time; writes kNumRows quantised levels to rowsOut.
+    // time; writes kNumRows quantised levels to rowsOut. Combined transforms those samples
+    // and the inner window's centred share of them, and keeps the lower level of each row.
     void analyseColumn (const float* windowStart, std::uint8_t* rowsOut);
 
     // A whole block: input holds blockInputLength() samples, levelsOut receives
@@ -52,13 +54,22 @@ public:
     void analyseBlock (const float* input, std::uint8_t* levelsOut);
 
 private:
-    juce::dsp::FFT          fft { kFftOrder };
-    std::vector<float>      hann;
-    std::vector<float>      fftBuffer;   // 2 * kFftSize, as juce::dsp::FFT requires
-    std::vector<SampleRule> binToRow;
-    Resolution              res  { Resolution::Balanced };
-    int                     win  { 0 };
-    float                   norm { 0.0f };
+    // One windowed transform of window.size() samples, remapped onto the pitch rows.
+    void transform (const float* samples, const std::vector<float>& window, float scale,
+                    std::uint8_t* rowsOut);
+
+    juce::dsp::FFT            fft { kFftOrder };
+    std::vector<float>        hann;
+    std::vector<float>        fftBuffer;   // 2 * kFftSize, as juce::dsp::FFT requires
+    std::vector<SampleRule>   binToRow;
+    Resolution                res  { Resolution::Balanced };
+    int                       win  { 0 };
+    float                     norm { 0.0f };
+
+    // Combined's inner window; empty otherwise.
+    std::vector<float>        innerHann;
+    float                     innerNorm { 0.0f };
+    std::vector<std::uint8_t> innerRows;
 };
 
 // The whole-song cache, owned by the processor so closing the FX window keeps it.
@@ -100,7 +111,8 @@ public:
     // the track cannot be read.
     bool attach (const ReaperApi& api, void* track);
 
-    // Closes the reader and frees every block: the overlay was switched off.
+    // Closes the reader and frees every block: the track cannot be read (no accessor API), or
+    // the plugin is going away. Not on the overlay's switch, which only hides the heatmap.
     void detach();
 
     bool isAttached() const noexcept { return reader.isOpen(); }

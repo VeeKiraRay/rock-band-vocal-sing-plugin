@@ -1040,9 +1040,11 @@ class SpectrogramPanel : public PanelBase,
 public:
     struct Callbacks
     {
-        std::function<SpecPanelState()> getState;
-        std::function<void(bool)>       setOn;
-        std::function<void()>           onRegenerate;
+        std::function<SpecPanelState()>            getState;
+        std::function<void(bool)>                  setOn;
+        std::function<void()>                      onRegenerate;
+        std::function<rbspec::Tuning()>            getTuning;
+        std::function<void(const rbspec::Tuning&)> setTuning;
     };
 
     explicit SpectrogramPanel (Callbacks c)
@@ -1050,12 +1052,34 @@ public:
     {
         static const juce::String kTipShow =
             "Draw a heatmap of this track's audio behind the notes: where a vowel starts and "
-            "stops, the pitch it sits on, and any second voice. Built in the background, and "
-            "off again the next time the project is opened.";
+            "stops, the pitch it sits on, and any second voice. Built in the background. "
+            "Turning it off only hides it and keeps the analysis. Off again the next time the "
+            "project is opened.";
         static const juce::String kTipRegen =
             "Analyse this track's audio again. Needed after the audio changes - an item "
             "moved, trimmed or replaced, or an undo of one. The old heatmap stays on screen "
             "until you press this, so a run of edits is analysed once.";
+        static const juce::String kTipRes =
+            "What the analysis favours. Note timing: crisp starts and ends, blurred pitch. "
+            "Pitch & harmonies: sharp pitch lines and close voices told apart, smeared "
+            "starts and ends. Balanced sits between them. Combined runs both and keeps only "
+            "what they agree on - sharp lines cut to their real length - at the cost of a "
+            "slower build; pick a faster one first on a slow computer. If a passage looks "
+            "patchy or faint in one, try another. Changing it analyses the whole song again.";
+        static const juce::String kTipBright =
+            "Lifts or lowers the whole heatmap. Raise it for a quiet track; lower it if "
+            "everything glows.";
+        static const juce::String kTipContrast =
+            "Higher makes the voice's lines brighter and thinner and drops faint detail into "
+            "the background. Lower brings out faint detail, such as a quiet second voice, "
+            "with dimmer lines and a busier background.";
+        static const juce::String kTipPalette =
+            "Muted stays darker than the notes, the pitch trail and the markers drawn over "
+            "it. Heat is a black - red - yellow ramp: livelier, but the overlays stand out "
+            "less against it.";
+        static const juce::String kTipRestore =
+            "Put the four settings above back to the values the plugin ships with. If that "
+            "changes Resolution, the song is analysed again.";
 
         setupHeader (specHeader, "SPECTROGRAM");
 
@@ -1076,7 +1100,9 @@ public:
         };
 
         statusText.setFont (juce::Font (15.0f));
-        statusText.setJustificationType (juce::Justification::topLeft);
+        // Centred in an area sized for two lines: a one-line status ("Ready.") sits in the
+        // middle of it rather than leaving a line-sized hole above the button.
+        statusText.setJustificationType (juce::Justification::centredLeft);
         addAndMakeVisible (statusText);
 
         setupLabel (regenLabel, "Rebuild", kTipRegen);
@@ -1090,6 +1116,58 @@ public:
         };
         addAndMakeVisible (regenBtn);
 
+        // ── Tuning ───────────────────────────────────────────────────────────
+        // Every row pushes the whole Tuning, so the editor has one entry point and one place
+        // that decides what a change costs (a rebuild for Resolution, a colour table for the
+        // rest). The values are pulled once, here and after Restore: nothing else changes
+        // them while the popup is open, unlike the status above.
+        setupHeader (tuneHeader, "TUNING");
+
+        setupLabel (resLabel, "Resolution", kTipRes);
+        resCombo.addItem ("Note timing",       1);
+        resCombo.addItem ("Balanced",          2);
+        resCombo.addItem ("Pitch & harmonies", 3);
+        resCombo.addItem ("Combined",          4);
+        styleCombo (resCombo);
+        resCombo.setTooltip (kTipRes);
+        addAndMakeVisible (resCombo);
+
+        setupLabel (brightLabel, "Brightness", kTipBright);
+        setupStepper (brightSlider, rbspec::kMinGainDb, rbspec::kMaxGainDb,
+                      rbspec::kGainStepDb, " dB", kTipBright);
+
+        setupLabel (contrastLabel, "Contrast", kTipContrast);
+        setupStepper (contrastSlider, rbspec::kMinContrastPct, rbspec::kMaxContrastPct,
+                      rbspec::kContrastStepPct, " %", kTipContrast);
+
+        setupLabel (paletteLabel, "Palette", kTipPalette);
+        paletteCombo.addItem ("Muted", 1);
+        paletteCombo.addItem ("Heat",  2);
+        styleCombo (paletteCombo);
+        paletteCombo.setTooltip (kTipPalette);
+        addAndMakeVisible (paletteCombo);
+
+        setupLabel (restoreLabel, "Defaults", kTipRestore);
+        restoreBtn.setButtonText ("Restore");
+        restoreBtn.setColour (juce::TextButton::buttonColourId,  juce::Colour (0xff2a2a2a));
+        restoreBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::lightgrey);
+        restoreBtn.setTooltip (kTipRestore);
+        addAndMakeVisible (restoreBtn);
+
+        // Pulled before the handlers exist, so filling the rows pushes nothing back.
+        pullTuning();
+
+        resCombo.onChange           = [this] { pushTuning(); };
+        brightSlider.onValueChange   = [this] { pushTuning(); };
+        contrastSlider.onValueChange = [this] { pushTuning(); };
+        paletteCombo.onChange       = [this] { pushTuning(); };
+        restoreBtn.onClick = [this]
+        {
+            if (cbs.setTuning) cbs.setTuning (rbspec::Tuning {});
+            pullTuning();
+            refreshFromEditor();
+        };
+
         refreshFromEditor();
         startTimerHz (10);
         setSize (kW, kH);
@@ -1098,13 +1176,19 @@ public:
     ~SpectrogramPanel() override = default;
 
     static constexpr int kW = 340;
-    // Header + a 2-line note + the switch + a 2-line status + Regenerate, padded.
+    // Two lines of the 15 pt status text plus the Label's border: every message is written to
+    // fit in two (it was 2 rows = room for three, which left a hole under "Ready.").
+    static constexpr int kStatusH = 40;
+    // Header + a 2-line note + the switch + a 2-line status + Regenerate, then the TUNING
+    // section (Resolution, Brightness, Contrast, Palette, Restore), padded.
     static constexpr int kH = 2 * settingsLayout::kPad
                             + settingsLayout::kHdrH + settingsLayout::kHdrGap
                             + 2 * settingsLayout::kRowH + settingsLayout::kRowGap  // note
                             + (settingsLayout::kRowH + settingsLayout::kRowGap)      // switch
-                            + 2 * settingsLayout::kRowH + settingsLayout::kRowGap  // status
-                            + (settingsLayout::kRowH + settingsLayout::kRowGap);     // Regenerate
+                            + kStatusH + settingsLayout::kRowGap                   // status
+                            + (settingsLayout::kRowH + settingsLayout::kRowGap)      // Regenerate
+                            + settingsLayout::kSecGap
+                            + settingsLayout::sectionH (5);                          // TUNING
 
     void resized() override
     {
@@ -1134,10 +1218,20 @@ public:
 
         // Full width rather than a labelled row: "out of date" has to say what to do about
         // it, which does not fit beside a label.
-        statusText.setBounds (area.removeFromTop (2 * kRowH));
+        statusText.setBounds (area.removeFromTop (kStatusH));
         area.removeFromTop (kRowGap);
 
         layoutRow (regenLabel, regenBtn, 130);
+
+        area.removeFromTop (kSecGap);
+        tuneHeader.setBounds (area.removeFromTop (kHdrH));
+        area.removeFromTop (kHdrGap);
+
+        layoutRow (resLabel,      resCombo);
+        layoutRow (brightLabel,   brightSlider);
+        layoutRow (contrastLabel, contrastSlider);
+        layoutRow (paletteLabel,  paletteCombo);
+        layoutRow (restoreLabel,  restoreBtn, 90);
     }
 
 private:
@@ -1164,6 +1258,40 @@ private:
         regenBtn.setEnabled (s.canRegenerate);
         regenBtn.setColour (juce::TextButton::textColourOffId,
                             s.stale ? juce::Colour (0xffffb030) : juce::Colours::lightgrey);
+
+        // Tuning is live whenever the heatmap could be: set it up before switching on, or
+        // adjust it while looking. Outside REAPER there is nothing for it to act on.
+        juce::Component* const tuning[] { &resCombo, &brightSlider, &contrastSlider,
+                                          &paletteCombo, &restoreBtn };
+        for (auto* c : tuning)
+            c->setEnabled (s.canUse);
+    }
+
+    void pullTuning()
+    {
+        if (! cbs.getTuning)
+            return;
+
+        const auto t = cbs.getTuning();
+        resCombo.setSelectedId     ((int) t.resolution + 1, juce::dontSendNotification);
+        brightSlider.setValue      (t.gainDb,               juce::dontSendNotification);
+        contrastSlider.setValue    (t.contrastPct,          juce::dontSendNotification);
+        paletteCombo.setSelectedId ((int) t.palette + 1,    juce::dontSendNotification);
+    }
+
+    void pushTuning()
+    {
+        if (! cbs.setTuning)
+            return;
+
+        // The editor sanitises whatever arrives, so an unset combo (id 0) cannot store an
+        // enum value that does not exist.
+        rbspec::Tuning t;
+        t.resolution  = (rbspec::Resolution) (resCombo.getSelectedId() - 1);
+        t.gainDb      = (float) brightSlider.getValue();
+        t.contrastPct = juce::roundToInt (contrastSlider.getValue());
+        t.palette     = (rbspec::Palette) (paletteCombo.getSelectedId() - 1);
+        cbs.setTuning (t);
     }
 
     Callbacks cbs;
@@ -1171,6 +1299,11 @@ private:
     juce::Label        specHeader, noteLabel, showLabel, statusText, regenLabel;
     juce::ToggleButton showToggle;
     juce::TextButton   regenBtn { "Regenerate" };
+
+    juce::Label        tuneHeader, resLabel, brightLabel, contrastLabel, paletteLabel, restoreLabel;
+    juce::ComboBox     resCombo, paletteCombo;
+    juce::Slider       brightSlider, contrastSlider;
+    juce::TextButton   restoreBtn;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SpectrogramPanel)
 };
@@ -1465,12 +1598,21 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
             s.canRegenerate = s.on && spec.isAttached();
             s.stale         = (st == SpecState::Stale);
 
+            // Every message fits the status area's two lines with room to spare, on wider
+            // fonts too: the area is sized for two, so the button below it never moves.
             switch (st)
             {
                 case SpecState::Off:
-                    s.status = s.canUse         ? "Off."
-                             : api.isLoaded()   ? "Not available: this REAPER version cannot read track audio."
-                                                : "REAPER only: the heatmap reads this track's audio through REAPER.";
+                    if (! s.canUse)
+                        s.status = api.isLoaded() ? "Not available: this REAPER version cannot read track audio."
+                                                  : "REAPER only: it reads this track's audio through REAPER.";
+                    // No promise about what showing it again costs: a Resolution change made
+                    // while hidden rebuilds the whole song on show, an edit marks it out of
+                    // date, and a build hidden half-way carries on.
+                    else if (spec.isAttached() && spec.readyBlocks() > 0)
+                        s.status = "Hidden.";
+                    else
+                        s.status = "Off.";
                     break;
                 case SpecState::NoTrack:  s.status = "Cannot read this track's audio."; break;
                 case SpecState::NoAudio:  s.status = "No audio on this track to show."; break;
@@ -1480,14 +1622,18 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
                     break;
                 case SpecState::Ready:    s.status = "Ready."; break;
                 case SpecState::Stale:
-                    s.status = "Out of date: the audio on this track changed. "
-                               "Press Regenerate to analyse it again.";
+                    s.status = "Out of date: the audio changed. Press Regenerate to analyse it again.";
                     break;
             }
             return s;
         };
         cbs.setOn        = [safe] (bool v) { if (safe) safe->setSpectrogramOn (v); };
         cbs.onRegenerate = [safe]()        { if (safe) safe->regenerateSpectrogram(); };
+        cbs.getTuning    = [safe]()        { return safe ? safe->specTuning : rbspec::Tuning {}; };
+        cbs.setTuning    = [safe] (const rbspec::Tuning& t)
+        {
+            if (safe) safe->setSpectrogramTuning (t);
+        };
 
         auto panel   = std::make_unique<SpectrogramPanel> (std::move (cbs));
         auto content = std::make_unique<SettingsScroller> (std::move (panel),
@@ -1521,6 +1667,10 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
     smoothPlayheadOn    = audioProcessor.savedSmoothPlayhead;
     autoLeadOn          = audioProcessor.savedAutoLead;
     stemMode            = audioProcessor.savedStemMode;   // the popup reads this when opened
+    specTuning          = rbspec::sanitise (audioProcessor.savedSpecResolution.load(),
+                                            audioProcessor.savedSpecGainDb.load(),
+                                            audioProcessor.savedSpecContrastPct.load(),
+                                            audioProcessor.savedSpecPalette.load());
     latencyOffsetMs     = audioProcessor.savedLatencyOffsetMs;
     inputOffsetMs       = audioProcessor.savedInputOffsetMs;
     pixPerSec           = audioProcessor.savedPixPerSec;
@@ -2078,18 +2228,32 @@ void RBVocalSingAudioProcessorEditor::updateSpectrogramSource()
     auto&       spec = audioProcessor.spectrogram;
     const auto& api  = audioProcessor.reaperApi;
 
-    if (! audioProcessor.spectrogramOn || ! api.canAnalyzeOffline())
+    if (! api.canAnalyzeOffline())
     {
-        // Off frees the cache (~10 MB per 4 minutes) and the accessor: nothing is looking
-        // at either, and switching back on fills the screen again within a frame or two.
         if (spec.isAttached())
             spec.detach();
         return;
     }
 
+    // The switch only hides the heatmap. The blocks (~10 MB per 4 minutes), the accessor and
+    // the fingerprint of the audio they were built from are all kept, so showing it again is
+    // instant - the user asked for exactly that, to look at other things for a while and come
+    // back. Nothing is read or compared while hidden: the first validate() after showing it
+    // compares against the audio the blocks came from, not against the last poll, so an edit
+    // made in between is caught then (and one undone in between, correctly, is not). The cache
+    // goes with the plugin instance, or when REAPER cannot read audio at all (above).
+    if (! audioProcessor.spectrogramOn)
+        return;
+
+    // The Resolution setting. A no-op unless it changed, and then the cache clears and the
+    // whole song is built again — the one rebuild that happens without Regenerate, because
+    // the user asked for it. Before attach, so a heatmap switched on starts at the setting.
+    spec.setResolution (specTuning.resolution);
+
     // The plugin's own track, asked for at point of use (see startStemSweep). Moving the FX
     // to another track lands here as a different track, which marks a built heatmap stale
-    // (Cache::attach). A media edit does the same inside validate(); nothing here rebuilds.
+    // (Cache::attach). A media edit does the same inside validate(); nothing here rebuilds
+    // except the Resolution change above.
     void* selfTrack = (audioProcessor.reaperHost != nullptr)
                           ? audioProcessor.reaperHost->getReaperParent (1)
                           : nullptr;
@@ -2164,6 +2328,25 @@ void RBVocalSingAudioProcessorEditor::regenerateSpectrogram()
     auto& spec = audioProcessor.spectrogram;
     if (audioProcessor.spectrogramOn && spec.isAttached())
         spec.regenerate (spectrogramEndSec());
+}
+
+void RBVocalSingAudioProcessorEditor::setSpectrogramTuning (const rbspec::Tuning& in)
+{
+    // Through the same sanitise a loaded session goes through, so the popup cannot store a
+    // value the next load would refuse.
+    specTuning = rbspec::sanitise ((int) in.resolution, in.gainDb, in.contrastPct, (int) in.palette);
+
+    audioProcessor.savedSpecResolution  = (int) specTuning.resolution;
+    audioProcessor.savedSpecGainDb      = specTuning.gainDb;
+    audioProcessor.savedSpecContrastPct = specTuning.contrastPct;
+    audioProcessor.savedSpecPalette     = (int) specTuning.palette;
+
+    // Any change rebuilds the colour table and redraws the ring once - 256 entries and one
+    // pass over the highway, not worth telling the settings apart for. The explicit repaint
+    // is for a stopped editor, which nothing else would redraw.
+    specLutDirty = true;
+    updateSpectrogramSource();   // applies a new Resolution: the cache clears and rebuilds
+    repaint();
 }
 
 void RBVocalSingAudioProcessorEditor::AttentionBadge::paint (juce::Graphics& g)

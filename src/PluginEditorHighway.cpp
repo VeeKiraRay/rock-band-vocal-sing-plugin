@@ -93,8 +93,9 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     };
 #endif
 
-    // The spectrogram replaces the plain background while it is on. Off is the old path
-    // exactly; the ring image is released, so an overlay switched off holds no memory.
+    // The spectrogram replaces the plain background while it is shown. Hidden is the old path
+    // exactly; the ring image is released, while the analysed blocks stay on the processor,
+    // so showing it again redraws the ring from them in one pass.
     const bool heatOn = audioProcessor.spectrogramOn;
     if (heatOn)
     {
@@ -945,7 +946,7 @@ void RBVocalSingAudioProcessorEditor::drawSpectrogram (juce::Graphics& g,
 
     if (specLutDirty)
     {
-        const auto argb = rbspec::buildColourLut (specPalette, specGainDb, specRangeDb);
+        const auto argb = rbspec::buildColourLut (specTuning);
         for (std::size_t q = 0; q < argb.size(); ++q)
             specLut[q].setARGB (0xff, (juce::uint8) (argb[q] >> 16),
                                       (juce::uint8) (argb[q] >> 8),

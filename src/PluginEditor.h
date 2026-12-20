@@ -220,10 +220,15 @@ private:
     enum class SpecState { Off, NoTrack, NoAudio, Building, Ready, Stale };
     SpecState spectrogramState() const;
 
-    // The popup's switch and Regenerate button. Switching on attaches at once rather than on
-    // the next poll, so the popup's status is right the moment it is clicked.
+    // The popup's switch and Regenerate button. The switch shows and hides; the cache is kept
+    // while hidden (see updateSpectrogramSource). Switching on attaches - or re-checks the kept
+    // cache - at once rather than on the next poll, so the popup's status is right the moment
+    // it is clicked.
     void setSpectrogramOn (bool on);
     void regenerateSpectrogram();
+    // The popup's tuning rows. Saved to the processor at once; a new Resolution reaches the
+    // cache through updateSpectrogramSource (a rebuild), the rest only the colour table.
+    void setSpectrogramTuning (const rbspec::Tuning& t);
     // The [end] marker the cache clamps to, or -1 without one (see Cache::validate).
     double spectrogramEndSec() const;
 
@@ -249,11 +254,10 @@ private:
     int specLo { rbhighway::kVocalLow };
     int specHi { rbhighway::kVocalHigh };
 
-    // Display settings, applied through a colour table so a change never recomputes an FFT.
-    // Fixed at their defaults until they get Settings rows.
-    rbspec::Palette specPalette { rbspec::Palette::Muted };
-    float           specGainDb  { rbspec::kDefaultGainDb };
-    float           specRangeDb { rbspec::kDefaultRangeDb };
+    // The popup's tuning rows, loaded from the processor's saved values. Brightness,
+    // Contrast and Palette apply through a colour table, so a change never recomputes an
+    // FFT; Resolution is applied to the cache by updateSpectrogramSource.
+    rbspec::Tuning  specTuning;
     bool            specLutDirty { true };
     std::array<juce::PixelRGB, 256> specLut {};
 

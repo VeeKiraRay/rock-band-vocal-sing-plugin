@@ -131,6 +131,11 @@ public:
     // span change, going stale. The renderer re-reads columns when it moves.
     std::uint32_t version() const noexcept { return ver; }
 
+    // Bumped only by changes that can take analysed blocks away — a clear, a span change,
+    // detach — and not by a block completing. The renderer redraws every column when this
+    // moves, but only the columns still waiting on a block when version() alone does.
+    std::uint32_t layoutVersion() const noexcept { return layoutVer; }
+
 private:
     void clearBlocks();
     bool updateSpan (double explicitEndSec);
@@ -143,8 +148,9 @@ private:
     std::vector<std::vector<std::uint8_t>> blocks;   // indexed from span.first
     std::vector<std::uint8_t>              ready;    // ditto; non-zero = analysed
     int                                    numReady { 0 };
-    std::uint32_t                          ver      { 0 };
-    bool                                   stale    { false };
+    std::uint32_t                          ver       { 0 };
+    std::uint32_t                          layoutVer { 0 };
+    bool                                   stale     { false };
 
     int                pendingBlock  { -1 };   // block in progress, or -1
     int                pendingColumn { 0 };    // next column of it

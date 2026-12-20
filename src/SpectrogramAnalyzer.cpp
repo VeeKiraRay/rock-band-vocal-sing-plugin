@@ -90,6 +90,7 @@ void Cache::detach()
     pendingBlock = -1;
     stale        = false;
     ++ver;
+    ++layoutVer;
 }
 
 void Cache::clearBlocks()
@@ -103,6 +104,7 @@ void Cache::clearBlocks()
     pendingBlock = -1;
     stale        = false;
     ++ver;
+    ++layoutVer;
 }
 
 bool Cache::validate (double explicitEndSec)
@@ -187,6 +189,7 @@ bool Cache::updateSpan (double explicitEndSec)
     numReady     = kept;
     pendingBlock = -1;
     ++ver;
+    ++layoutVer;
     return true;
 }
 

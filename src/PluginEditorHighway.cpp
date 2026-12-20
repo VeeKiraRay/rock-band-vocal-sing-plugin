@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "HighwayRange.h"
 #include "EditorVisuals.h"
+#include <optional>
 
 // The scrolling note highway plus the stats and status-bar panels below it. Shared
 // colours and the lyric-suffix helper live in EditorVisuals.h. The lyric strips are
@@ -65,6 +66,13 @@ static bool isOctaveDoubtful (const rbtake::TrailPoint& s, bool guardOn) noexcep
     return guardOn && s.octaveDoubt;
 }
 
+// Note bars over the spectrogram: a translucent fill and a solid outline in the part colour,
+// so a bar's extent stays readable while the heat it sits on shows through — comparing a
+// note with its audio is the point of the overlay. The gold hit fill thins less, because a
+// sung note should still read as sung at a glance.
+static constexpr float kHeatBarAlpha = 0.35f;
+static constexpr float kHeatHitAlpha = 0.5f;
+
 // ─── Highway ──────────────────────────────────────────────────────────────────
 
 void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
@@ -85,8 +93,20 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     };
 #endif
 
-    g.setColour (kHighwayBg);
-    g.fillRect  (area);
+    // The spectrogram replaces the plain background while it is on. Off is the old path
+    // exactly; the ring image is released, so an overlay switched off holds no memory.
+    const bool heatOn = audioProcessor.spectrogramOn;
+    if (heatOn)
+    {
+        drawSpectrogram (g, area, t);
+    }
+    else
+    {
+        if (specImage.isValid())
+            releaseSpectrogramImage();
+        g.setColour (kHighwayBg);
+        g.fillRect  (area);
+    }
 
     const auto& notes = audioProcessor.getChartNotes();
 
@@ -116,11 +136,20 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     // Chart-less falls back to the whole singable band: nothing can drop off-screen, and the
     // axis stays put while a take is captured. The section loop below is inert there (no
     // sections), so the seed values survive it.
-    float fMinP = chartLess ? (float) rbhighway::kVocalLow  : (float) audioProcessor.chartMinPitch;
-    float fMaxP = chartLess ? (float) rbhighway::kVocalHigh : (float) audioProcessor.chartMaxPitch;
+    //
+    // The spectrogram locks the axis to its own fixed range and skips the section loop: the
+    // heat is an image of a frequency range, so an animated axis would re-render all of it on
+    // every transition, and a fixed one leaves room for a second voice or an octave error to
+    // show. Draw-time octave wrapping then only fires outside that range, so the trail and the
+    // arrowhead sit at true pitch over a true-frequency background. Scoring's own wrap range
+    // (chartMinPitch/chartMaxPitch) is untouched.
+    float fMinP = heatOn    ? (float) specLo
+                : chartLess ? (float) rbhighway::kVocalLow  : (float) audioProcessor.chartMinPitch;
+    float fMaxP = heatOn    ? (float) specHi
+                : chartLess ? (float) rbhighway::kVocalHigh : (float) audioProcessor.chartMaxPitch;
 
     const auto& sections = audioProcessor.getChartPitchSections();
-    for (int si = 0; si < (int) sections.size(); ++si)
+    for (int si = 0; ! heatOn && si < (int) sections.size(); ++si)
     {
         const auto& sec = sections[si];
         if (t < sec.startTime || t >= sec.endTime) continue;
@@ -160,8 +189,9 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     lastFMaxP = fMaxP;
     lastNoteH = noteH;
 
-    // Lane grid
-    g.setColour (juce::Colour (0xff111126));
+    // Lane grid. Over the heatmap a faint white instead of the dark line, which would cut
+    // through bright heat at every other lane edge.
+    g.setColour (heatOn ? juce::Colour (0x14ffffff) : juce::Colour (0xff111126));
     for (int p = (int) std::floor (fMinP); p <= (int) std::ceil (fMaxP); p += 2)
     {
         const float y = (float) area.getBottom() - ((float) p - fMinP) * noteH;
@@ -313,8 +343,13 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
                 connector.lineTo          (x1,     cy     + barH     * 0.5f);
                 connector.lineTo          (prevX2, prevCy + prevBarH * 0.5f);
                 connector.closeSubPath();
-                g.setColour (partCol);
+                g.setColour (heatOn ? partCol.withAlpha (kHeatBarAlpha) : partCol);
                 g.fillPath  (connector);
+                if (heatOn)
+                {
+                    g.setColour  (partCol);
+                    g.strokePath (connector, juce::PathStrokeType (1.0f));
+                }
 
                 // Gold over the stretches of the slide sung on its line (updateNoteHits,
                 // rbslide::hitInterval). Each span is the slice of the connector between
@@ -329,7 +364,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
                     auto edgeAt = [&] (float x, float l, float r)
                         { return l + (r - l) * (x - prevX2) / (x1 - prevX2); };
 
-                    g.setColour (kNoteHitColour);
+                    g.setColour (heatOn ? kNoteHitColour.withAlpha (kHeatHitAlpha) : kNoteHitColour);
                     for (const auto& sp : slideHitSpans[slideIdx])
                     {
                         const float hx1 = std::max (prevX2, phX + (float) (sp.first  - t) * pixPerSec);
@@ -361,6 +396,15 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
                 g.setColour (partCol.withAlpha (0.25f));
                 g.fillRect (drawX1, (float) area.getY(), drawX2 - drawX1, (float) area.getHeight());
             }
+            else if (heatOn)
+            {
+                g.setColour (partCol.withAlpha (kHeatBarAlpha));
+                g.fillRect (drawX1, cy - barH * 0.5f, drawX2 - drawX1, barH);
+                // Outlined at the bar's true ends, not the clipped ones, so a bar running off
+                // the highway does not grow a vertical edge at the boundary.
+                g.setColour (partCol);
+                g.drawRect (juce::Rectangle<float> (x1, cy - barH * 0.5f, x2 - x1, barH), 1.0f);
+            }
             else
             {
                 g.setColour (partCol);
@@ -374,7 +418,9 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
             const auto hitIdx = (size_t) (it - notes.begin());
             if (hitIdx < noteHitSpans.size() && ! noteHitSpans[hitIdx].empty())
             {
-                g.setColour (n.isTalkie ? kNoteHitColour.withAlpha (0.18f) : kNoteHitColour);
+                g.setColour (n.isTalkie ? kNoteHitColour.withAlpha (0.18f)
+                           : heatOn     ? kNoteHitColour.withAlpha (kHeatHitAlpha)
+                                        : kNoteHitColour);
                 for (const auto& sp : noteHitSpans[hitIdx])
                 {
                     const float hx1 = std::max (drawX1, phX + (float) (sp.first  - t) * pixPerSec);
@@ -808,6 +854,46 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
         g.drawText  (msg, area.reduced (6, 4), juce::Justification::topRight, false);
     }
 
+    // Spectrogram notes, bottom-right because top-right belongs to the chart-less hint.
+    // Out of date gets the full message-bar amber: a heatmap left behind by an accidental
+    // nudge looks exactly like a correct one, and timing is what it is read for, so the
+    // warning has to sit where the eyes are rather than only on the button's badge.
+    if (heatOn)
+    {
+        const auto  state = spectrogramState();
+        const auto& spec  = audioProcessor.spectrogram;
+
+        juce::String note;
+        juce::Colour noteCol (0xaaffcc44);
+        switch (state)
+        {
+            case SpecState::Stale:
+                note    = "Spectrogram out of date - Regenerate in the Spectrogram popup";
+                noteCol = juce::Colour (0xffffb030);
+                break;
+            case SpecState::NoAudio: note = "Spectrogram: no audio on this track";    break;
+            case SpecState::NoTrack: note = "Spectrogram: cannot read this track";    break;
+            default: break;
+        }
+        if (note.isNotEmpty())
+        {
+            g.setColour (noteCol);
+            g.setFont   (juce::Font (11.0f, juce::Font::bold));
+            g.drawText  (note, area.reduced (6, 4), juce::Justification::bottomRight, false);
+        }
+
+        // Build progress: a thin bar along the top edge. The message bar carries the number.
+        if (state == SpecState::Building && spec.totalBlocks() > 0)
+        {
+            const auto  bar  = area.withHeight (3).toFloat();
+            const float frac = (float) spec.readyBlocks() / (float) spec.totalBlocks();
+            g.setColour (juce::Colour (0x66000000));
+            g.fillRect  (bar);
+            g.setColour (juce::Colour (0xff7fa7c8));
+            g.fillRect  (bar.withWidth (bar.getWidth() * frac));
+        }
+    }
+
 #if RB_PAINT_PROFILE
     hwLap (msOv);
     profHwBgMs   = 0.5 * profHwBgMs   + 0.5 * msBg;
@@ -815,6 +901,173 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     profHwTextMs = 0.5 * profHwTextMs + 0.5 * msText;
     profHwOvMs   = 0.5 * profHwOvMs   + 0.5 * msOv;
 #endif
+}
+
+// ─── Spectrogram overlay ──────────────────────────────────────────────────────
+// The highway background while the heatmap is on. specImage is a ring of pixel columns
+// keyed on absolute column kpx = floor (T x pixPerSec), T in project time, so scrolling
+// writes only the few columns newly on screen and the blit needs no per-frame redraw.
+// Columns are raw project time drawn through the drawing timeline, exactly like chart
+// notes: a stem's audio at T *is* the note at T, so no detection offset applies.
+
+void RBVocalSingAudioProcessorEditor::drawSpectrogram (juce::Graphics& g,
+                                                        juce::Rectangle<int> area,
+                                                        double t)
+{
+    const int W = area.getWidth();
+    const int H = area.getHeight();
+    if (W <= 0 || H <= 0)
+        return;
+
+    const auto& spec = audioProcessor.spectrogram;
+
+    // Everything the pixels depend on besides the blocks themselves. Any change redraws every
+    // column; all of them are rare (a resize, a Note Speed change, a clear or span change).
+    bool redrawAll = false;
+
+    if (! specImage.isValid() || specImage.getWidth() != W || specImage.getHeight() != H)
+    {
+        // Software, explicitly, because the column writes go straight into its pixels; RGB
+        // because the highway is opaque, which makes the integer-offset blit a row copy.
+        specImage = juce::Image (juce::Image::RGB, W, H, false, juce::SoftwareImageType());
+        specSlotKpx .assign ((std::size_t) W, kNoColumn);
+        specSlotDone.assign ((std::size_t) W, 0);
+        redrawAll = true;
+    }
+
+    if (specMapLo != specLo || specMapHi != specHi || (int) specRowMap.size() != H)
+    {
+        specRowMap = rbspec::buildRowToPixelMap (H, specLo, specHi);
+        specMapLo  = specLo;
+        specMapHi  = specHi;
+        redrawAll  = true;
+    }
+
+    if (specLutDirty)
+    {
+        const auto argb = rbspec::buildColourLut (specPalette, specGainDb, specRangeDb);
+        for (std::size_t q = 0; q < argb.size(); ++q)
+            specLut[q].setARGB (0xff, (juce::uint8) (argb[q] >> 16),
+                                      (juce::uint8) (argb[q] >> 8),
+                                      (juce::uint8)  argb[q]);
+        specLutDirty = false;
+        redrawAll    = true;
+    }
+
+    if (specRingPps != pixPerSec || specRingLayout != spec.layoutVersion())
+    {
+        specRingPps    = pixPerSec;
+        specRingLayout = spec.layoutVersion();
+        redrawAll      = true;
+    }
+
+    if (redrawAll)
+        std::fill (specSlotKpx.begin(), specSlotKpx.end(), kNoColumn);
+
+    // A column still waiting on a block is only worth re-checking once a block has finished.
+    const bool recheck = spec.version() != specRingVersion;
+    specRingVersion    = spec.version();
+
+    // The column at the highway's left edge. drawHighway places time T at
+    // phX + (T - t) * pixPerSec with phX at 30 % of the width, so column kpx belongs at
+    // area.x + kpx - (t * pixPerSec - 0.3 * W); rounding keeps the heat within half a pixel
+    // of the sub-pixel note bars, the cost of an integer blit.
+    const double       phOff = (double) ((float) W * 0.3f);   // drawHighway's own arithmetic
+    const std::int64_t kLeft = (std::int64_t) std::floor (t * pixPerSec - phOff + 0.5);
+    const auto slotOf = [W] (std::int64_t kpx) { return (int) (((kpx % W) + W) % W); };
+
+    std::optional<juce::Image::BitmapData> pixels;   // opened on the first column written
+    for (int i = 0; i < W; ++i)
+    {
+        const std::int64_t kpx  = kLeft + i;
+        const int          slot = slotOf (kpx);
+        const bool         held = specSlotKpx[(std::size_t) slot] == kpx;
+
+        if (held && (specSlotDone[(std::size_t) slot] != 0 || ! recheck))
+            continue;
+
+        const bool settled = specColumnSettled (kpx);
+        if (held && ! settled)
+            continue;   // still waiting: nothing new to draw
+
+        if (! pixels)
+            pixels.emplace (specImage, juce::Image::BitmapData::writeOnly);
+
+        writeSpecColumn (*pixels, slot, kpx);
+        specSlotKpx [(std::size_t) slot] = kpx;
+        specSlotDone[(std::size_t) slot] = settled ? 1 : 0;
+    }
+    pixels.reset();   // released before the image is drawn
+
+    // Two blits either side of the ring's seam: slots s0.. are the columns from the left edge
+    // on, slots ..s0-1 the ones that wrapped. The clip trims what each blit puts outside.
+    const int s0 = slotOf (kLeft);
+    g.saveState();
+    g.reduceClipRegion (area);
+    g.drawImageAt (specImage, area.getX() - s0, area.getY());
+    if (s0 > 0)
+        g.drawImageAt (specImage, area.getX() + W - s0, area.getY());
+    g.restoreState();
+}
+
+bool RBVocalSingAudioProcessorEditor::specColumnSettled (std::int64_t kpx) const
+{
+    const auto& spec = audioProcessor.spectrogram;
+    const auto  cs   = rbspec::columnsForPixel (kpx, pixPerSec);
+    if (cs.last < 0)
+        return true;   // before the project start: nothing will ever arrive
+
+    const int k0 = (int) (std::max<std::int64_t> (cs.first, 0) / rbspec::kColumnsPerBlock);
+    const int k1 = (int) (cs.last / rbspec::kColumnsPerBlock);
+    for (int k = k0; k <= k1; ++k)
+        if (spec.block (k) == nullptr && spec.song().contains (k))
+            return false;
+    return true;
+}
+
+void RBVocalSingAudioProcessorEditor::writeSpecColumn (juce::Image::BitmapData& pixels,
+                                                       int x, std::int64_t kpx)
+{
+    const auto& spec = audioProcessor.spectrogram;
+    const auto  cs   = rbspec::columnsForPixel (kpx, pixPerSec);
+
+    // The max over every analysis column this pixel covers (more than one below 200 px/s),
+    // for the reason sampleRule takes a max: a short burst must not average away. Starts at
+    // the floor, which is also what a column not yet analysed or outside the song draws as.
+    specColScratch.assign ((std::size_t) rbspec::kNumRows, 0);
+
+    for (auto c = std::max<std::int64_t> (cs.first, 0); c <= cs.last; ++c)
+    {
+        const int   k   = (int) (c / rbspec::kColumnsPerBlock);
+        const auto* blk = spec.block (k);
+        if (blk == nullptr)
+            continue;
+
+        const auto* src = blk + (std::size_t) (c - (std::int64_t) k * rbspec::kColumnsPerBlock)
+                                    * rbspec::kNumRows;
+        for (std::size_t r = 0; r < (std::size_t) rbspec::kNumRows; ++r)
+            specColScratch[r] = std::max (specColScratch[r], src[r]);
+    }
+
+    for (int y = 0; y < pixels.height; ++y)
+    {
+        const float v = rbspec::applyRule (specRowMap[(std::size_t) y], specColScratch.data(), 0.0f);
+        const auto  q = (std::size_t) juce::jlimit (0, 255, (int) (v + 0.5f));
+        *reinterpret_cast<juce::PixelRGB*> (pixels.getPixelPointer (x, y)) = specLut[q];
+    }
+}
+
+void RBVocalSingAudioProcessorEditor::releaseSpectrogramImage()
+{
+    // The image is the memory worth handing back (width x height x 3 bytes); the rest is a
+    // few kilobytes. Forgetting the row map and speed forces a full redraw next time on.
+    specImage = {};
+    specSlotKpx.clear();
+    specSlotDone.clear();
+    specRowMap.clear();
+    specMapLo   = 0;
+    specMapHi   = -1;
+    specRingPps = -1.0f;
 }
 
 // ─── The detection being heard ────────────────────────────────────────────────
@@ -1699,6 +1952,16 @@ void RBVocalSingAudioProcessorEditor::drawMessageBar (juce::Graphics& g,
         msg += " - lower the block size in REAPER's audio settings, or turn on Smooth playhead";
         g.setColour (juce::Colour (0xff7fa7c8));
         g.drawText (msg, text, juce::Justification::centredLeft, true);
+    }
+    else if (spectrogramState() == SpecState::Building)
+    {
+        // Progress, so the calm colour, and ranked below both warnings rather than sent
+        // through the flash the stem sweep uses: the flash outranks the frame warning, and a
+        // build runs during playback, where that warning is the one thing worth seeing.
+        g.setColour (juce::Colour (0xff7fa7c8));
+        g.drawText ("Building spectrogram... "
+                        + juce::String (audioProcessor.spectrogram.percentReady()) + "%",
+                    text, juce::Justification::centredLeft, true);
     }
     else
     {

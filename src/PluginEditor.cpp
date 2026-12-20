@@ -1017,6 +1017,164 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ActionsPanel)
 };
 
+// ─── Spectrogram popup ────────────────────────────────────────────────────────
+// The heatmap's switch, what it is doing, and Regenerate. It polls the editor like the
+// Actions popup and for the same reason: everything it shows moves without the user
+// touching it — a build advancing, an audio edit marking the heatmap out of date.
+//
+// The switch is session-only: the heatmap is rebuilt from the audio each session, so a
+// remembered "on" would start a build every time the project opened.
+
+struct SpecPanelState
+{
+    bool         on            { false };
+    bool         canUse        { false };   // REAPER, with the audio-reading API
+    bool         canRegenerate { false };   // on, and reading a track
+    bool         stale         { false };
+    juce::String status;
+};
+
+class SpectrogramPanel : public PanelBase,
+                         private juce::Timer
+{
+public:
+    struct Callbacks
+    {
+        std::function<SpecPanelState()> getState;
+        std::function<void(bool)>       setOn;
+        std::function<void()>           onRegenerate;
+    };
+
+    explicit SpectrogramPanel (Callbacks c)
+        : cbs (std::move (c))
+    {
+        static const juce::String kTipShow =
+            "Draw a heatmap of this track's audio behind the notes: where a vowel starts and "
+            "stops, the pitch it sits on, and any second voice. Built in the background, and "
+            "off again the next time the project is opened.";
+        static const juce::String kTipRegen =
+            "Analyse this track's audio again. Needed after the audio changes - an item "
+            "moved, trimmed or replaced, or an undo of one. The old heatmap stays on screen "
+            "until you press this, so a run of edits is analysed once.";
+
+        setupHeader (specHeader, "SPECTROGRAM");
+
+        noteLabel.setText ("A heatmap of this track's audio. Bright lines are the voice's "
+                           "pitch and its overtones, one octave and more above it.",
+                           juce::dontSendNotification);
+        noteLabel.setFont (juce::Font (15.0f));
+        noteLabel.setColour (juce::Label::textColourId, juce::Colour (0xffaaaaaa));
+        noteLabel.setJustificationType (juce::Justification::topLeft);
+        addAndMakeVisible (noteLabel);
+
+        setupLabel (showLabel, "Show spectrogram", kTipShow);
+        setupToggle (showToggle, false, kTipShow);
+        showToggle.onClick = [this]
+        {
+            if (cbs.setOn) cbs.setOn (showToggle.getToggleState());
+            refreshFromEditor();
+        };
+
+        statusText.setFont (juce::Font (15.0f));
+        statusText.setJustificationType (juce::Justification::topLeft);
+        addAndMakeVisible (statusText);
+
+        setupLabel (regenLabel, "Rebuild", kTipRegen);
+        // Same colours as the other TextButtons living inside a popup.
+        regenBtn.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2a2a2a));
+        regenBtn.setTooltip (kTipRegen);
+        regenBtn.onClick = [this]
+        {
+            if (cbs.onRegenerate) cbs.onRegenerate();
+            refreshFromEditor();
+        };
+        addAndMakeVisible (regenBtn);
+
+        refreshFromEditor();
+        startTimerHz (10);
+        setSize (kW, kH);
+    }
+
+    ~SpectrogramPanel() override = default;
+
+    static constexpr int kW = 340;
+    // Header + a 2-line note + the switch + a 2-line status + Regenerate, padded.
+    static constexpr int kH = 2 * settingsLayout::kPad
+                            + settingsLayout::kHdrH + settingsLayout::kHdrGap
+                            + 2 * settingsLayout::kRowH + settingsLayout::kRowGap  // note
+                            + (settingsLayout::kRowH + settingsLayout::kRowGap)      // switch
+                            + 2 * settingsLayout::kRowH + settingsLayout::kRowGap  // status
+                            + (settingsLayout::kRowH + settingsLayout::kRowGap);     // Regenerate
+
+    void resized() override
+    {
+        using namespace settingsLayout;
+
+        auto area       = getLocalBounds().reduced (kPad);
+        const int w     = area.getWidth();
+        const int lblW  = w * 42 / 100;
+        const int ctrlW = w - lblW - kLblGap;
+
+        auto layoutRow = [&] (juce::Label& lbl, juce::Component& ctrl, int ctrlWOvr = -1)
+        {
+            auto row = area.removeFromTop (kRowH);
+            lbl.setBounds (row.removeFromLeft (lblW));
+            row.removeFromLeft (kLblGap);
+            ctrl.setBounds (row.removeFromLeft (ctrlWOvr > 0 ? ctrlWOvr : ctrlW));
+            area.removeFromTop (kRowGap);
+        };
+
+        specHeader.setBounds (area.removeFromTop (kHdrH));
+        area.removeFromTop (kHdrGap);
+
+        noteLabel.setBounds (area.removeFromTop (2 * kRowH));
+        area.removeFromTop (kRowGap);
+
+        layoutRow (showLabel, showToggle, 24);
+
+        // Full width rather than a labelled row: "out of date" has to say what to do about
+        // it, which does not fit beside a label.
+        statusText.setBounds (area.removeFromTop (2 * kRowH));
+        area.removeFromTop (kRowGap);
+
+        layoutRow (regenLabel, regenBtn, 130);
+    }
+
+private:
+    void timerCallback() override { refreshFromEditor(); }
+
+    void refreshFromEditor()
+    {
+        if (! cbs.getState)
+            return;
+
+        const auto s = cbs.getState();
+
+        showToggle.setToggleState (s.on, juce::dontSendNotification);
+        showToggle.setEnabled (s.canUse);
+
+        // Only touched when it changes: setText on every tick would repaint the label 10
+        // times a second for nothing.
+        if (statusText.getText() != s.status)
+            statusText.setText (s.status, juce::dontSendNotification);
+        statusText.setColour (juce::Label::textColourId,
+                              s.stale ? juce::Colour (0xffffb030) : juce::Colour (0xffaaaaaa));
+
+        // Out of date is the moment this button matters, so it says so in the same amber.
+        regenBtn.setEnabled (s.canRegenerate);
+        regenBtn.setColour (juce::TextButton::textColourOffId,
+                            s.stale ? juce::Colour (0xffffb030) : juce::Colours::lightgrey);
+    }
+
+    Callbacks cbs;
+
+    juce::Label        specHeader, noteLabel, showLabel, statusText, regenLabel;
+    juce::ToggleButton showToggle;
+    juce::TextButton   regenBtn { "Regenerate" };
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SpectrogramPanel)
+};
+
 // ─── Playrate step helpers ────────────────────────────────────────────────────
 
 static double stepRateDown (double rate)
@@ -1279,6 +1437,68 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
                                                 this);
     };
     addAndMakeVisible (actionsButton);
+
+    // ── Spectrogram button (heatmap popup) ────────────────────────────────────
+    // Polled like Actions; the status text is composed here, from spectrogramState(), so
+    // the popup holds no knowledge of the cache.
+    spectrogramButton.setColour (juce::TextButton::buttonColourId,  juce::Colour (0xff2a2a2a));
+    spectrogramButton.setColour (juce::TextButton::textColourOffId, juce::Colours::lightgrey);
+    spectrogramButton.setTooltip ("A heatmap of this track's audio behind the notes - note "
+                                  "lengths, pitch and harmonies. REAPER only.");
+    spectrogramButton.onClick = [this]()
+    {
+        SpectrogramPanel::Callbacks cbs;
+        auto safe = juce::Component::SafePointer<RBVocalSingAudioProcessorEditor> (this);
+
+        cbs.getState = [safe]() -> SpecPanelState
+        {
+            SpecPanelState s;
+            if (! safe)
+                return s;
+
+            const auto& api  = safe->audioProcessor.reaperApi;
+            const auto& spec = safe->audioProcessor.spectrogram;
+            const auto  st   = safe->spectrogramState();
+
+            s.on            = safe->audioProcessor.spectrogramOn;
+            s.canUse        = api.canAnalyzeOffline();
+            s.canRegenerate = s.on && spec.isAttached();
+            s.stale         = (st == SpecState::Stale);
+
+            switch (st)
+            {
+                case SpecState::Off:
+                    s.status = s.canUse         ? "Off."
+                             : api.isLoaded()   ? "Not available: this REAPER version cannot read track audio."
+                                                : "REAPER only: the heatmap reads this track's audio through REAPER.";
+                    break;
+                case SpecState::NoTrack:  s.status = "Cannot read this track's audio."; break;
+                case SpecState::NoAudio:  s.status = "No audio on this track to show."; break;
+                case SpecState::Building:
+                    s.status = "Building... " + juce::String (spec.percentReady())
+                             + "%. The part on screen comes first.";
+                    break;
+                case SpecState::Ready:    s.status = "Ready."; break;
+                case SpecState::Stale:
+                    s.status = "Out of date: the audio on this track changed. "
+                               "Press Regenerate to analyse it again.";
+                    break;
+            }
+            return s;
+        };
+        cbs.setOn        = [safe] (bool v) { if (safe) safe->setSpectrogramOn (v); };
+        cbs.onRegenerate = [safe]()        { if (safe) safe->regenerateSpectrogram(); };
+
+        auto panel   = std::make_unique<SpectrogramPanel> (std::move (cbs));
+        auto content = std::make_unique<SettingsScroller> (std::move (panel),
+                                                           juce::jmax (100, getHeight() - 50));
+        // Editor-parented, exactly like the Settings popup — see the CallOutBox gotcha.
+        juce::CallOutBox::launchAsynchronously (std::move (content),
+                                                spectrogramButton.getBoundsInParent(),
+                                                this);
+    };
+    addAndMakeVisible (spectrogramButton);
+    addChildComponent (specBadge);   // after the button, so it paints over its corner
 
     setWantsKeyboardFocus (true);
 
@@ -1876,9 +2096,33 @@ void RBVocalSingAudioProcessorEditor::updateSpectrogramSource()
     if (! spec.attach (api, selfTrack))
         return;
 
+    spec.validate (spectrogramEndSec());
+}
+
+double RBVocalSingAudioProcessorEditor::spectrogramEndSec() const
+{
     // Clamp to an explicit [end] marker only — see Cache::validate for why the last-note
     // fallback is not a bound here.
-    spec.validate (audioProcessor.songEndFromMarker ? audioProcessor.songEndTime : -1.0);
+    return audioProcessor.songEndFromMarker ? audioProcessor.songEndTime : -1.0;
+}
+
+rbspec::BlockRange RBVocalSingAudioProcessorEditor::visibleSpecBlocks() const
+{
+    // What is on screen, in project time: columns are drawn through the drawing timeline
+    // exactly like chart notes, with the playhead at 30 % of the highway (drawHighway's phX).
+    // The pad covers an edge pixel taking its column from just past the edge — otherwise
+    // that block would be built last, and its arrival would not repaint a parked editor.
+    // Before the first paint the area is empty, and nearest-the-playhead order alone is fine.
+    constexpr double kPadSec = 0.05;
+
+    rbspec::BlockRange visible;
+    if (const int w = lastHighwayArea.getWidth(); w > 0 && pixPerSec > 0.0f)
+    {
+        const double t = drawTime();
+        visible.first = rbspec::blockForTime (t - 0.3 * w / pixPerSec - kPadSec);
+        visible.last  = rbspec::blockForTime (t + 0.7 * w / pixPerSec + kPadSec);
+    }
+    return visible;
 }
 
 void RBVocalSingAudioProcessorEditor::advanceSpectrogram()
@@ -1890,18 +2134,45 @@ void RBVocalSingAudioProcessorEditor::advanceSpectrogram()
     if (! audioProcessor.spectrogramOn || ! spec.isAttached() || spec.complete() || sweepActive)
         return;
 
-    // What is on screen, in project time: columns are drawn through the drawing timeline
-    // exactly like chart notes, with the playhead at 30 % of the highway (drawHighway's phX).
-    // Before the first paint the area is empty, and nearest-the-playhead order alone is fine.
-    const double         t = drawTime();
-    rbspec::BlockRange   visible;
-    if (const int w = lastHighwayArea.getWidth(); w > 0 && pixPerSec > 0.0f)
-    {
-        visible.first = rbspec::blockForTime (t - 0.3 * w / pixPerSec);
-        visible.last  = rbspec::blockForTime (t + 0.7 * w / pixPerSec);
-    }
+    spec.build (visibleSpecBlocks(), drawTime(),
+                lastIsPlaying ? kSpecBudgetPlayingSec : kSpecBudgetStoppedSec);
+}
 
-    spec.build (visible, t, lastIsPlaying ? kSpecBudgetPlayingSec : kSpecBudgetStoppedSec);
+RBVocalSingAudioProcessorEditor::SpecState RBVocalSingAudioProcessorEditor::spectrogramState() const
+{
+    if (! audioProcessor.spectrogramOn)
+        return SpecState::Off;
+
+    const auto& spec = audioProcessor.spectrogram;
+    if (! spec.isAttached())       return SpecState::NoTrack;
+    if (spec.isStale())            return SpecState::Stale;     // before NoAudio: frozen span
+    if (spec.totalBlocks() == 0)   return SpecState::NoAudio;
+    return spec.complete() ? SpecState::Ready : SpecState::Building;
+}
+
+void RBVocalSingAudioProcessorEditor::setSpectrogramOn (bool on)
+{
+    // The popup greys the switch without the accessor API; refused here as well, so the
+    // switch can never be on with nothing able to fill it.
+    audioProcessor.spectrogramOn = on && audioProcessor.reaperApi.canAnalyzeOffline();
+    updateSpectrogramSource();
+}
+
+void RBVocalSingAudioProcessorEditor::regenerateSpectrogram()
+{
+    auto& spec = audioProcessor.spectrogram;
+    if (audioProcessor.spectrogramOn && spec.isAttached())
+        spec.regenerate (spectrogramEndSec());
+}
+
+void RBVocalSingAudioProcessorEditor::AttentionBadge::paint (juce::Graphics& g)
+{
+    // The message-bar amber, so "!" here and an amber line there read as one family.
+    g.setColour (juce::Colour (0xffffb030));
+    g.fillEllipse (getLocalBounds().toFloat().reduced (0.5f));
+    g.setColour (juce::Colour (0xff1a1a1a));
+    g.setFont (juce::Font (11.0f, juce::Font::bold));
+    g.drawText ("!", getLocalBounds(), juce::Justification::centred, false);
 }
 
 // ─── Offline stem readout (cursor-follow) ─────────────────────────────────────
@@ -2361,7 +2632,34 @@ void RBVocalSingAudioProcessorEditor::onFrame()
     octChipVisible = nowSec < heldOctUntil;
     octChipDashVisible = nowSec < heldOctVoicedUntil;
 
+    // Spectrogram overlay inputs (see lastPaintSpecState). A block finishing on screen must
+    // repaint a parked editor, since nothing else moves; one finishing off screen changes
+    // only the progress bar, which is repainted in kSpecProgressStepPct steps.
+    const SpecState specState    = spectrogramState();
+    int             specVisReady = 0;
+    int             specStep     = 0;
+    std::uint32_t   specLayout   = 0;
+    if (specState != SpecState::Off)
+    {
+        const auto& spec = audioProcessor.spectrogram;
+        specLayout = spec.layoutVersion();
+
+        const auto vis = visibleSpecBlocks();
+        for (int k = vis.first; k <= vis.last; ++k)
+            if (spec.block (k) != nullptr)
+                ++specVisReady;
+
+        if (specState == SpecState::Building)
+            specStep = spec.percentReady() / kSpecProgressStepPct;
+    }
+    // Not a paint input: the badge is its own component and repaints when shown or hidden.
+    specBadge.setVisible (specState == SpecState::Stale);
+
     const bool changed = (displayPlayTime != lastPaintTime)
+                      || (specState       != lastPaintSpecState)
+                      || (specVisReady    != lastPaintSpecVisReady)
+                      || (specStep        != lastPaintSpecStep)
+                      || (specLayout      != lastPaintSpecLayout)
                       || (heldOctRatio    != lastPaintOctRatio)
                       || (heldOctDoubt    != lastPaintOctDoubt)
                       || (octChipVisible  != lastPaintOctVisible)
@@ -2381,6 +2679,10 @@ void RBVocalSingAudioProcessorEditor::onFrame()
     if (changed)
     {
         lastPaintTime       = displayPlayTime;
+        lastPaintSpecState    = specState;
+        lastPaintSpecVisReady = specVisReady;
+        lastPaintSpecStep     = specStep;
+        lastPaintSpecLayout   = specLayout;
         lastPaintPitch      = livePitch;
         lastPaintHeardPitch = heardPitch;
         lastPaintStateCount = lastStateCount;
@@ -2504,12 +2806,13 @@ void RBVocalSingAudioProcessorEditor::resized()
     settingsButton.setBounds (settingsX,                   rowY, kBtnW, kRowH);
     forwardBtn    .setBounds (settingsX + kBtnW + kNavGap, rowY, kNavW, kRowH);
 
-    // ── Row 2: the two popups, on the middle and right columns ───────────────
-    // Actions (the take/stem chain plus note editing) and Advanced (expert tuning), each
-    // centred in its third so both sit on a column established by row 1. The left third
-    // stays empty on purpose — every candidate for it was either a mode that belongs in a
-    // panel or a lone button that read as half of a broken segmented pair, and an empty
-    // column is quieter than a wrong one.
+    // ── Row 2: the three popups, one per column ──────────────────────────────
+    // Spectrogram (the heatmap), Actions (the take/stem chain plus note editing) and
+    // Advanced (expert tuning), each centred in its third so all sit on a column
+    // established by row 1. Row 2 carries popups only: two earlier iterations put working
+    // controls here and both read as half of a broken segmented pair. The left third stood
+    // empty until the spectrogram, for the same reason — an empty column is quieter than a
+    // wrong one, and a popup button is not a wrong one.
     //
     // The right third's centre is also settingsX, because row 1's nav group is itself
     // centred there — so Advanced lands directly under Settings, which is what we want
@@ -2521,10 +2824,17 @@ void RBVocalSingAudioProcessorEditor::resized()
                        .withSizeKeepingCentre (kBtnW, kRowH);
         };
 
-        actionsButton .setBounds (slotFor (1));
-        advancedButton.setBounds (slotFor (2));
+        spectrogramButton.setBounds (slotFor (0));
+        actionsButton    .setBounds (slotFor (1));
+        advancedButton   .setBounds (slotFor (2));
 
         jassert (advancedButton.getX() == settingsX);   // Advanced must sit under Settings
+
+        // Straddling the button's top-right corner, where it reads as part of the button
+        // without covering its text.
+        constexpr int kBadge = 14;
+        specBadge.setBounds (spectrogramButton.getRight() - kBadge + 5,
+                             spectrogramButton.getY() - 5, kBadge, kBadge);
     }
 }
 

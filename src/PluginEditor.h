@@ -8,6 +8,7 @@
 #include "NoteMarkings.h"  // rbmark::placeMarkings — the note-marking yield rule
 #include "SlideHits.h"     // rbslide::hitInterval — slide-connector scoring
 #include <array>
+#include <limits>
 
 class RBVocalSingAudioProcessorEditor
     : public juce::AudioProcessorEditor
@@ -97,10 +98,22 @@ private:
     juce::TextButton actionsButton  { "Actions" };
     juce::TextButton rewindBtn      { "<<" };
     juce::TextButton forwardBtn     { ">>" };
-    // Row 2 is the two popups: Actions in the middle third, Advanced in the right one
-    // (under Settings). The left third is deliberately empty — every candidate for it so
-    // far was either a mode that belongs in a panel or a lone button that read as a
-    // broken pair, and an empty column is quieter than a wrong one.
+    juce::TextButton spectrogramButton { "Spectrogram" };
+    // Row 2 is the three popups: Spectrogram in the left third, Actions in the middle,
+    // Advanced in the right one (under Settings). The left third stood empty until the
+    // spectrogram arrived, because every earlier candidate was either a mode that belongs
+    // in a panel or a lone button that read as a broken pair; a popup button is neither.
+
+    // The "!" on the Spectrogram button while its heatmap is out of date. Its own child laid
+    // over the button's corner rather than button text: "Spectrogram !" does not fit the
+    // button, and a component repaints itself when shown or hidden, whereas the controls
+    // band is outside the region the frame loop repaints.
+    struct AttentionBadge : juce::Component
+    {
+        AttentionBadge() { setInterceptsMouseClicks (false, false); }
+        void paint (juce::Graphics&) override;
+    };
+    AttentionBadge specBadge;
 
     // Opt-in note editing, lives in the Actions popup under NOTE EDITING. It has no
     // button on the controls row: it is a set-once mode rather than something reached
@@ -200,6 +213,65 @@ private:
     static constexpr double kSpecBudgetPlayingSec = 0.004;
     static constexpr double kSpecBudgetStoppedSec = 0.015;
 
+    // One answer to "what is the heatmap doing", shared by the popup, the highway note, the
+    // progress bar, the message bar and the badge, so they cannot disagree.
+    enum class SpecState { Off, NoTrack, NoAudio, Building, Ready, Stale };
+    SpecState spectrogramState() const;
+
+    // The popup's switch and Regenerate button. Switching on attaches at once rather than on
+    // the next poll, so the popup's status is right the moment it is clicked.
+    void setSpectrogramOn (bool on);
+    void regenerateSpectrogram();
+    // The [end] marker the cache clamps to, or -1 without one (see Cache::validate).
+    double spectrogramEndSec() const;
+
+    // The blocks on screen, in project time through the drawing timeline, padded a little so
+    // a column straddling the edge is built with the rest. Empty before the first paint.
+    rbspec::BlockRange visibleSpecBlocks() const;
+
+    // ── Spectrogram overlay: drawing (message thread / paint only) ────────────
+    // The highway background while the heatmap is on: an image the size of the highway used
+    // as a ring keyed on absolute pixel column (floor (T x pixPerSec)), so scrolling writes
+    // only the columns newly on screen and paint is two integer-offset blits. Updated in
+    // paint rather than onFrame: paint's t is the only one guaranteed to match the blit,
+    // and a settings change repaints without a frame tick.
+    void drawSpectrogram (juce::Graphics&, juce::Rectangle<int> area, double t);
+    // Every block the column at kpx needs has arrived, or never will (outside the song).
+    bool specColumnSettled (std::int64_t kpx) const;
+    void writeSpecColumn (juce::Image::BitmapData&, int x, std::int64_t kpx);
+    void releaseSpectrogramImage();
+
+    // The axis while the heatmap is on: fixed, not animated per section, so the image only
+    // re-renders on resize. A (lo, hi) pair rather than the band constants inline, because
+    // range presets and an editable range are the planned follow-up.
+    int specLo { rbhighway::kVocalLow };
+    int specHi { rbhighway::kVocalHigh };
+
+    // Display settings, applied through a colour table so a change never recomputes an FFT.
+    // Fixed at their defaults until they get Settings rows.
+    rbspec::Palette specPalette { rbspec::Palette::Muted };
+    float           specGainDb  { rbspec::kDefaultGainDb };
+    float           specRangeDb { rbspec::kDefaultRangeDb };
+    bool            specLutDirty { true };
+    std::array<juce::PixelRGB, 256> specLut {};
+
+    static constexpr std::int64_t kNoColumn = std::numeric_limits<std::int64_t>::min();
+    juce::Image                     specImage;
+    std::vector<std::int64_t>       specSlotKpx;      // column held by each ring slot
+    std::vector<std::uint8_t>       specSlotDone;     // ...drawn with every block it needs
+    std::vector<rbspec::SampleRule> specRowMap;       // pitch row -> pixel row
+    std::vector<std::uint8_t>       specColScratch;   // one column's levels, max over its span
+    // What the ring was drawn for. Any change redraws every column.
+    int           specMapLo { 0 }, specMapHi { -1 };
+    float         specRingPps    { -1.0f };
+    std::uint32_t specRingLayout { 0 };
+    std::uint32_t specRingVersion { 0 };   // cache version at the last update
+
+    // Thin bar across the top of the highway while building; the message bar carries the
+    // percentage. The idle gate repaints on every kSpecProgressStepPct, not every block, so
+    // a stopped build does not cost a full repaint per frame on top of its own budget.
+    static constexpr int kSpecProgressStepPct = 5;
+
     // ── Note drag-edit state (message thread only) ────────────────────────────
     bool  dragActive      { false };
     int   dragNoteIndex   { -1 };   // index into chartNotes of the note being dragged
@@ -268,6 +340,14 @@ private:
     // output calibration only while playing, so the whole chart shifts on the transition.
     // A stop-in-place (cursor doesn't move) changes nothing else the gate watches.
     bool   lastPaintPlaying    { false };
+    // Spectrogram overlay: its state (on/off, stale, done), the blocks ready on screen, the
+    // progress step and the layout. Off holds them all constant, so it costs no repaints.
+    // Not the cache's version: that moves for every block finished off screen, which
+    // changes nothing visible but the progress bar.
+    SpecState     lastPaintSpecState    { SpecState::Off };
+    int           lastPaintSpecVisReady { 0 };
+    int           lastPaintSpecStep     { 0 };
+    std::uint32_t lastPaintSpecLayout   { 0 };
     // Octave-guard chip state. Its own gate inputs because they move independently of
     // pitch — a steady note can cross the doubt threshold without currentMidiFloat
     // changing at all, and the visibility deadline expires with nothing else changing, so

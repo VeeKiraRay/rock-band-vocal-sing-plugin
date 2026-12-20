@@ -440,6 +440,34 @@ TEST_CASE ("spectrogram cache: invalidation", "[spectrogram][cache]")
         REQUIRE_FALSE (c.validate (-1.0));   // the change was answered, not left pending
     }
 
+    SECTION ("the layout version moves only when blocks can go away")
+    {
+        Cache fresh;
+        fresh.attach (api, &trackA);
+        fresh.validate (-1.0);
+        auto layout = fresh.layoutVersion();
+
+        fresh.build ({}, 0.0, kNoBudgetLimit, blocks (1));   // a block completing
+        REQUIRE (fresh.readyBlocks() == 1);
+        REQUIRE (fresh.layoutVersion() == layout);
+
+        fake::stateChanged = true;                            // going stale keeps them all
+        fresh.validate (-1.0);
+        REQUIRE (fresh.isStale());
+        REQUIRE (fresh.layoutVersion() == layout);
+
+        fresh.regenerate (-1.0);                              // a clear
+        REQUIRE (fresh.layoutVersion() != layout);
+        layout = fresh.layoutVersion();
+
+        fresh.validate (4.0);                                 // a span change
+        REQUIRE (fresh.layoutVersion() != layout);
+        layout = fresh.layoutVersion();
+
+        fresh.detach();
+        REQUIRE (fresh.layoutVersion() != layout);
+    }
+
     SECTION ("an unchanged poll changes nothing")
     {
         const auto v = c.version();

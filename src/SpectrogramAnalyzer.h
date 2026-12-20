@@ -5,6 +5,7 @@
 #include <climits>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // Spectrogram overlay — the analysis side. Analyzer turns a stretch of audio into columns of
@@ -57,9 +58,10 @@ private:
 // The whole-song cache, owned by the processor so closing the FX window keeps it.
 //
 // It owns its own AudioReader rather than sharing the stem tools' one: their lifecycles
-// differ (that reader closes with Stem readout), and keeping this accessor open alongside the
-// blocks is what lets validate() tell, on any later poll, whether the media under them has
-// changed — a fresh accessor would know nothing about the audio the blocks came from.
+// differ (that reader closes with Stem readout), and the reader stays open alongside the
+// blocks, together with the fingerprint of the audio they came from, so that validate() can
+// tell on any later poll — the FX window closed and reopened in between — whether that audio
+// has changed.
 class Cache
 {
 public:
@@ -85,23 +87,35 @@ public:
 
     bool isAttached() const noexcept { return reader.isOpen(); }
 
-    // Poll-rate upkeep. A media edit on the track marks the cache **stale** rather than
+    // Poll-rate upkeep. An audio edit on the track marks the cache **stale** rather than
     // clearing it: the blocks stay readable, nothing more is built, and the span stops
     // following the accessor, all until regenerate(). The user decides when to pay for the
-    // rebuild, because edits come in bursts (a drag, a run of trims) and the accessor says
-    // only *that* the media changed, never where, so rebuilding on each one would restart
-    // the whole song every time. Stale is a latch: an undo that restores the audio leaves
-    // it set, since nothing here can tell the audio is back to what the blocks came from.
-    // When not stale, the span follows the accessor's bounds, clamped to explicitEndSec when
-    // it is positive (an EVENTS [end] marker) and to kMaxSpanSec; blocks still inside a
-    // changed span are kept, since the audio under them did not change. True when the cache
-    // went stale or the span moved.
+    // rebuild, because edits come in bursts (a drag, a run of trims) and nothing says *where*
+    // the audio changed, so rebuilding on each one would restart the whole song every time.
+    //
+    // What counts as an audio edit is the items' fingerprint (rbspec::fingerprintChunk)
+    // moving away from the one taken when the blocks were started. Not the accessor's own
+    // report, which was measured in REAPER to fire on item selection too. The fingerprint is
+    // compared on every poll rather than only when the accessor reports: a drag reports at
+    // its start and again when the handle is released and the edit commits, so the release
+    // report would catch each edit tried — but reading one small chunk per item is cheap, and
+    // checking every poll does not rely on every way of editing (scripts, actions, typed
+    // values) reporting at all. The report is the fallback when the chunks cannot be read
+    // (GetItemStateChunk missing or failing).
+    //
+    // Stale is a latch: an undo that restores the audio leaves it set, by decision — cheaper
+    // to regenerate once than to trust that every way back is detected. When not stale, the
+    // span follows the accessor's bounds, clamped to explicitEndSec when it is positive (an
+    // EVENTS [end] marker) and to kMaxSpanSec; blocks still inside a changed span are kept,
+    // since the audio under them did not change. True when the cache went stale or the span
+    // moved.
     bool validate (double explicitEndSec);
 
     bool isStale() const noexcept { return stale; }
 
-    // Answers a stale cache: takes the accessor up to date, clears every block and the stale
-    // flag, and sizes the span again. On a cache that is not stale it is a forced rebuild.
+    // Answers a stale cache: takes the accessor and the fingerprint up to date, clears every
+    // block and the stale flag, and sizes the span again. On a cache that is not stale it is
+    // a forced rebuild.
     void regenerate (double explicitEndSec);
 
     // A different preset changes every column, so it clears the cache, the stale flag with
@@ -141,8 +155,24 @@ private:
     bool updateSpan (double explicitEndSec);
     void startBlock (int k);
 
+    // The audio the next blocks will be built from becomes the reference: the accessor is
+    // brought up to date and the fingerprint retaken. Every clear goes through here.
+    void rebaseline();
+    // The track's items folded into one fingerprint, or nothing when any chunk cannot be read.
+    std::optional<std::uint64_t> readFingerprint();
+    bool audioChanged (bool accessorReported);
+
+    // First size of the chunk buffer, and the most it may grow to before an item is judged
+    // unreadable. An audio item's chunk is about a kilobyte; a MIDI item carries its events.
+    static constexpr std::size_t kChunkStartBytes = (std::size_t) 1 << 16;
+    static constexpr std::size_t kChunkMaxBytes   = (std::size_t) 1 << 24;
+
     rbstem::AudioReader reader;
     Analyzer            analyzer;
+    const ReaperApi*    chunkApi { nullptr };   // for the item chunks; the reader holds its own
+
+    std::optional<std::uint64_t> builtFingerprint;   // what the blocks describe, if readable
+    std::vector<char>            chunkBuf;
 
     BlockRange                             span;
     std::vector<std::vector<std::uint8_t>> blocks;   // indexed from span.first

@@ -2,6 +2,8 @@
 #include "SpectrogramAnalyzer.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <string_view>
 
 // Design notes live in SpectrogramAnalyzer.h and Spectrogram.h.
 
@@ -70,11 +72,16 @@ bool Cache::attach (const ReaperApi& api, void* track)
         detach();
         return false;
     }
+    chunkApi = &api;
 
     if (keep)
     {
         stale = true;
         ++ver;
+    }
+    else
+    {
+        rebaseline();
     }
     return true;
 }
@@ -82,6 +89,10 @@ bool Cache::attach (const ReaperApi& api, void* track)
 void Cache::detach()
 {
     reader.close();
+    chunkApi = nullptr;
+    builtFingerprint.reset();
+    chunkBuf.clear();
+    chunkBuf.shrink_to_fit();
     span = {};
     blocks.clear();
     blocks.shrink_to_fit();
@@ -93,8 +104,72 @@ void Cache::detach()
     ++layoutVer;
 }
 
+void Cache::rebaseline()
+{
+    if (! reader.isOpen())
+        return;
+
+    reader.refresh();   // a change it reports is the one being answered here
+    builtFingerprint = readFingerprint();
+}
+
+std::optional<std::uint64_t> Cache::readFingerprint()
+{
+    void* track = reader.getTrack();
+    if (chunkApi == nullptr || track == nullptr || chunkApi->GetItemStateChunk == nullptr
+        || chunkApi->CountTrackMediaItems == nullptr || chunkApi->GetTrackMediaItem == nullptr)
+        return std::nullopt;
+
+    if (chunkBuf.empty())
+        chunkBuf.resize (kChunkStartBytes);
+
+    std::uint64_t h = kFingerprintSeed;
+    const int     n = chunkApi->CountTrackMediaItems (track);
+    for (int i = 0; i < n; ++i)
+    {
+        void* item = chunkApi->GetTrackMediaItem (track, i);
+        if (item == nullptr)
+            return std::nullopt;
+
+        // Grown until the chunk fits. REAPER fills the buffer and terminates it, so a chunk
+        // reaching the last byte may have been cut short and is read again, larger.
+        for (;;)
+        {
+            if (! chunkApi->GetItemStateChunk (item, chunkBuf.data(), (int) chunkBuf.size(), false))
+                return std::nullopt;
+
+            const auto* end = static_cast<const char*> (std::memchr (chunkBuf.data(), 0, chunkBuf.size()));
+            const auto  len = (end != nullptr) ? (std::size_t) (end - chunkBuf.data()) : chunkBuf.size();
+            if (len + 1 < chunkBuf.size())
+            {
+                // Each chunk opens with its own "<ITEM" line, so chaining needs no separator.
+                h = fingerprintChunk (std::string_view (chunkBuf.data(), len), h);
+                break;
+            }
+            if (chunkBuf.size() >= kChunkMaxBytes)
+                return std::nullopt;
+            chunkBuf.resize (chunkBuf.size() * 2);
+        }
+    }
+    return h;
+}
+
+bool Cache::audioChanged (bool accessorReported)
+{
+    if (builtFingerprint.has_value())
+        if (const auto now = readFingerprint())
+            return *now != *builtFingerprint;
+
+    // No fingerprint to compare: the accessor's report is all there is. It over-reports
+    // (selection), which costs a needless Regenerate, never a missed edit.
+    return accessorReported;
+}
+
 void Cache::clearBlocks()
 {
+    // The blocks about to be built describe the audio as it is now.
+    rebaseline();
+
     // Reassigned rather than zeroed: a cleared block must give its memory back, since a
     // rebuild may not need it again (the span can shrink with the same edit). Whatever was
     // stale goes with it.
@@ -113,22 +188,22 @@ bool Cache::validate (double explicitEndSec)
         return false;
 
     // Asked on every poll, stale or not, so the accessor is always reading the audio as it
-    // is now. Skipping it while stale would leave the change unconsumed, and the first poll
-    // after a Resolution change (which clears the flag) would report it again.
-    const bool mediaChanged = reader.refresh();
+    // is now — selection included, harmlessly, since that changes no sample it returns.
+    const bool reported = reader.refresh();
+
+    // Frozen while stale: the span belongs to the audio the blocks came from, and the latch
+    // needs no further evidence.
+    if (stale)
+        return false;
 
     // A trimmed item, a new take, a moved clip: the blocks now describe audio that is gone.
     // Marked rather than cleared — see the header for why the rebuild waits for the user.
-    if (mediaChanged && ! stale)
+    if (audioChanged (reported))
     {
         stale = true;
         ++ver;
         return true;
     }
-
-    // Frozen while stale: the span belongs to the audio the blocks came from.
-    if (stale)
-        return false;
 
     return updateSpan (explicitEndSec);
 }
@@ -138,8 +213,7 @@ void Cache::regenerate (double explicitEndSec)
     if (! reader.isOpen())
         return;
 
-    reader.refresh();   // normally already consumed by validate(); harmless when it was
-    clearBlocks();
+    clearBlocks();   // takes the new baseline
     updateSpan (explicitEndSec);
 }
 

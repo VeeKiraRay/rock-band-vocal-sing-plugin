@@ -2,6 +2,7 @@
 #include "EditorVisuals.h"   // kHighwayBg — the colour every palette must start on
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
+#include <string>
 
 // rbspec — the pure rules behind the spectrogram overlay. The load-bearing cases are the
 // geometric ones: a 220 Hz spike must land on lane 57 after both remaps, a heat row must
@@ -416,5 +417,65 @@ TEST_CASE ("spectrogram: screen columns at the shipped Note Speeds", "[spectrogr
                 prev = s;
             }
         }
+    }
+}
+
+TEST_CASE ("spectrogram: the audio fingerprint ignores selection and nothing else",
+           "[spectrogram]")
+{
+    // Shaped like a real item chunk: nested, indented, CRLF.
+    const char* item =
+        "<ITEM\r\n  POSITION 2.58469872106798\r\n  LENGTH 191.89657596371882\r\n"
+        "  FADEOUT 1 0 0 1 0 0 0\r\n  SEL 0\r\n  VOLPAN 1 0 1 -1\r\n"
+        "  <SOURCE WAVE\r\n    FILE \"vocals.wav\"\r\n  >\r\n>\r\n";
+    const auto base = fingerprintChunk (item);
+
+    auto with = [&] (const std::string& from, const std::string& to)
+    {
+        std::string s = item;
+        s.replace (s.find (from), from.size(), to);
+        return fingerprintChunk (s);
+    };
+
+    SECTION ("selection is not an audio change")
+    {
+        REQUIRE (with ("SEL 0", "SEL 1") == base);
+        REQUIRE (chunkLineIsHarmless ("SEL 1"));
+        REQUIRE_FALSE (chunkLineIsHarmless ("SELECTED 1"));   // only the exact key
+    }
+
+    SECTION ("every edit measured in REAPER changes it")
+    {
+        REQUIRE (with ("POSITION 2.58469872106798",  "POSITION 2.75837252694551")  != base);
+        REQUIRE (with ("LENGTH 191.89657596371882",  "LENGTH 191.55384753554452")  != base);
+        REQUIRE (with ("FADEOUT 1 0 0 1 0 0 0",      "FADEOUT 1 0.01 0 1 0 0 0")   != base);
+        REQUIRE (with ("VOLPAN 1 0 1 -1",            "VOLPAN 1 0 1.842553 -1")     != base);
+        REQUIRE (with ("FILE \"vocals.wav\"",        "FILE \"vocals_v2.wav\"")     != base);
+    }
+
+    SECTION ("indentation and line endings are not changes")
+    {
+        REQUIRE (fingerprintChunk ("<ITEM\n POSITION 1\n>\n") == fingerprintChunk ("<ITEM\r\n    POSITION 1\r\n>"));
+    }
+
+    SECTION ("it is standard FNV-1a, so a mistyped constant cannot go unnoticed")
+    {
+        // A one-line chunk hashes as the line plus its separator: FNV-1a 64 of "a\n",
+        // computed independently. (FNV-1a 64 of "a" alone is the published test vector
+        // 0xaf63dc4c8601ec8c, which is how that computation was checked.)
+        REQUIRE (fingerprintChunk ("a") == 0x089bdc07b544e7b2ull);
+    }
+
+    SECTION ("text moving across a line break is a change")
+    {
+        REQUIRE (fingerprintChunk ("AB\nC") != fingerprintChunk ("A\nBC"));
+    }
+
+    SECTION ("items chain: a second item changes it, and so does their order")
+    {
+        const auto a = fingerprintChunk ("<ITEM\nPOSITION 1\n>");
+        const auto b = fingerprintChunk ("<ITEM\nPOSITION 2\n>");
+        REQUIRE (fingerprintChunk ("<ITEM\nPOSITION 2\n>", a) != a);
+        REQUIRE (fingerprintChunk ("<ITEM\nPOSITION 2\n>", a) != fingerprintChunk ("<ITEM\nPOSITION 1\n>", b));
     }
 }

@@ -126,6 +126,11 @@ struct ReaperApi
     // Forces a reload from the underlying media. Not gated by canAnalyzeOffline() —
     // null-guard at the call site, like UpdateArrange.
     void   (*AudioAccessorUpdate)        (void* accessor)                        = nullptr;
+    // An item's whole state as REAPER's text chunk, one setting per line (position, length,
+    // fades, takes, source file, selection...). Fills str up to strSz and null-terminates.
+    // For telling an audio edit apart from the other state changes the accessor reports.
+    // Optional like AudioAccessorUpdate: not part of canAnalyzeOffline().
+    bool   (*GetItemStateChunk)          (void* item, char* str, int strSz, bool isUndo) = nullptr;
 
     bool isLoaded() const { return CountTracks != nullptr; }
 
@@ -199,6 +204,7 @@ struct ReaperApi
         RLOAD (GetAudioAccessorEndTime);
         RLOAD (AudioAccessorValidateState);
         RLOAD (AudioAccessorUpdate);
+        RLOAD (GetItemStateChunk);
         #undef RLOAD
     }
 };

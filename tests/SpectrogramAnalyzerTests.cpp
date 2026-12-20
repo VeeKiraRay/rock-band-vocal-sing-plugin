@@ -2,7 +2,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include <chrono>
+#include <cstring>
 #include <functional>
+#include <string>
 #include <utility>
 
 // rbspec::Analyzer and rbspec::Cache — the spectrogram overlay's analysis side.
@@ -161,10 +163,41 @@ namespace
         // Audio by project time; a 220 Hz sine across the whole item by default.
         std::function<double (double)> audio;
 
+        // The track's one item, as REAPER's state chunk, for the fingerprint. Only reachable
+        // through fakeApiWithChunks(); the plain fakeApi() leaves GetItemStateChunk null,
+        // which is the accessor-report fallback.
+        int         itemObject = 0;
+        std::string chunk;
+        bool        chunkFails = false;
+        int         chunkCalls = 0;
+
+        std::string itemChunk (double position, bool selected)
+        {
+            return "<ITEM\r\n  POSITION " + std::to_string (position)
+                 + "\r\n  LENGTH 6\r\n  SEL " + (selected ? "1" : "0")
+                 + "\r\n  IGUID {FAKE}\r\n>\r\n";
+        }
+
         void reset (double start, double end)
         {
             itemStart = start; itemEnd = end; stateChanged = false; readCount = 0;
             audio = [] (double t) { return 0.5 * std::sin (kTwoPi * 220.0 * t); };
+            chunk = itemChunk (0.0, false); chunkFails = false; chunkCalls = 0;
+        }
+
+        int   countItems (void*)      { return 1; }
+        void* getItem    (void*, int) { return &itemObject; }
+
+        // Like REAPER: fills up to sz and terminates, cutting a longer chunk short.
+        bool getChunk (void*, char* buf, int sz, bool)
+        {
+            ++chunkCalls;
+            if (chunkFails)
+                return false;
+            const std::size_t n = std::min (chunk.size(), (std::size_t) sz - 1);
+            std::memcpy (buf, chunk.data(), n);
+            buf[n] = 0;
+            return true;
         }
 
         void*  create    (void*) { return &accessorObject; }
@@ -200,6 +233,15 @@ namespace
         api.GetAudioAccessorStartTime  = &fake::startTime;
         api.GetAudioAccessorEndTime    = &fake::endTime;
         api.AudioAccessorValidateState = &fake::validate;
+        return api;
+    }
+
+    ReaperApi fakeApiWithChunks()
+    {
+        ReaperApi api = fakeApi();
+        api.CountTrackMediaItems = &fake::countItems;
+        api.GetTrackMediaItem    = &fake::getItem;
+        api.GetItemStateChunk    = &fake::getChunk;
         return api;
     }
 
@@ -554,6 +596,95 @@ TEST_CASE ("spectrogram cache: invalidation", "[spectrogram][cache]")
         REQUIRE (c.block (0) == nullptr);
         REQUIRE (c.build ({}, 0.0, kNoBudgetLimit) == 0);
     }
+}
+
+// The accessor's own report was measured in REAPER to fire on item selection, and to fire on
+// a drag only at its start and when the edit commits on release (a fade dragged out changed
+// the chunk twenty times in between). The cache compares the items' fingerprint on every
+// poll, so these pin both halves: a report alone is not an edit, and an edit needs no report.
+TEST_CASE ("spectrogram cache: only an audio change marks it stale", "[spectrogram][cache]")
+{
+    fake::reset (0.0, 6.0);
+    const ReaperApi api = fakeApiWithChunks();
+    Cache c;
+    c.attach (api, &trackA);
+    c.validate (-1.0);
+    c.build ({}, 0.0, kNoBudgetLimit);
+    REQUIRE (c.complete());
+
+    SECTION ("selection is not an audio change, though the accessor reports one")
+    {
+        fake::chunk        = fake::itemChunk (0.0, true);
+        fake::stateChanged = true;
+        REQUIRE_FALSE (c.validate (-1.0));
+        REQUIRE_FALSE (c.isStale());
+        REQUIRE (c.complete());
+    }
+
+    SECTION ("an edit the accessor did not report still counts")
+    {
+        fake::chunk = fake::itemChunk (0.25, false);
+        REQUIRE (c.validate (-1.0));
+        REQUIRE (c.isStale());
+    }
+
+    SECTION ("an edit undone before the next poll is no change")
+    {
+        fake::stateChanged = true;   // reported, but the chunk is as it was
+        REQUIRE_FALSE (c.validate (-1.0));
+        REQUIRE_FALSE (c.isStale());
+    }
+
+    SECTION ("the fingerprint is not read while stale")
+    {
+        fake::chunk = fake::itemChunk (0.25, false);
+        c.validate (-1.0);
+        const int calls = fake::chunkCalls;
+        c.validate (-1.0);
+        c.validate (-1.0);
+        REQUIRE (fake::chunkCalls == calls);
+    }
+
+    SECTION ("regenerate takes a new baseline")
+    {
+        fake::chunk = fake::itemChunk (0.25, false);
+        c.validate (-1.0);
+        c.regenerate (-1.0);
+        REQUIRE_FALSE (c.isStale());
+        REQUIRE_FALSE (c.validate (-1.0));
+        REQUIRE_FALSE (c.isStale());
+    }
+
+    SECTION ("unreadable chunks fall back to the accessor's report")
+    {
+        fake::chunkFails = true;
+        REQUIRE_FALSE (c.validate (-1.0));   // nothing reported
+        fake::stateChanged = true;
+        REQUIRE (c.validate (-1.0));
+        REQUIRE (c.isStale());
+    }
+}
+
+TEST_CASE ("spectrogram cache: a chunk too big for the first buffer is read whole",
+           "[spectrogram][cache]")
+{
+    // An edit near the end of a chunk past the starting buffer: missing it would mean the
+    // fingerprint only ever saw a truncated prefix.
+    fake::reset (0.0, 6.0);
+    std::string filler;
+    for (int i = 0; i < 4000; ++i)
+        filler += "  E " + std::to_string (i) + " 90 3c 60\r\n";   // ~80 KB of event lines
+    fake::chunk = "<ITEM\r\n" + filler + "  POSITION 0\r\n>\r\n";
+
+    const ReaperApi api = fakeApiWithChunks();
+    Cache c;
+    c.attach (api, &trackA);
+    c.validate (-1.0);
+    REQUIRE_FALSE (c.isStale());
+
+    fake::chunk = "<ITEM\r\n" + filler + "  POSITION 1\r\n>\r\n";
+    REQUIRE (c.validate (-1.0));
+    REQUIRE (c.isStale());
 }
 
 TEST_CASE ("spectrogram cache: a gap between items reads as the floor",

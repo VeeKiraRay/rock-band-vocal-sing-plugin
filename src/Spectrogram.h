@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <string_view>
 #include <vector>
 
 // Spectrogram overlay — the pure rules behind the highway heatmap.
@@ -409,6 +410,63 @@ inline ColumnSpan columnsForPixel (std::int64_t kpx, double pixPerSec) noexcept
     if (first > last)
         first = last = (std::int64_t) std::llround ((lo + hi) * 0.5);
     return { first, last };
+}
+
+// ─── Audio fingerprint ───────────────────────────────────────────────────────
+// REAPER's AudioAccessorValidateState answers only "did this track's state change", and item
+// selection is part of that state: clicking the track or an item marked the heatmap out of
+// date. So the cache fingerprints the items' state chunks — REAPER's text form of an item,
+// one setting per line — and goes stale only when the fingerprint moves.
+//
+// A line is skipped only once it is proven harmless in REAPER. One skipped wrongly would
+// leave a misaligned heatmap unflagged, which is worse than a false "out of date", so nothing
+// is skipped on suspicion. Measured 2026-12-20 by logging every item's chunk against the
+// accessor's report: selection flips "SEL 0"/"SEL 1" and nothing else, while every real edit
+// tried — move, trim, fade, split, item volume and pan, and the undo of each — changed some
+// other line (POSITION, LENGTH, FADEOUT, VOLPAN, or a whole new item).
+
+inline bool chunkLineIsHarmless (std::string_view line) noexcept
+{
+    return line == "SEL" || line.substr (0, 4) == "SEL ";
+}
+
+// The published 64-bit FNV-1a parameters (Fowler-Noll-Vo): the offset basis and the FNV prime,
+// in the hex form the reference gives them. Nothing here depends on these exact values — the
+// fingerprint is only ever compared with others taken in the same session — but using the
+// standard ones keeps the hash checkable against any FNV-1a implementation.
+constexpr std::uint64_t kFingerprintSeed  = 0xcbf29ce484222325ull;   // 14695981039346656037
+constexpr std::uint64_t kFingerprintPrime = 0x00000100000001b3ull;   // 1099511628211 = 2^40 + 2^8 + 0xb3
+
+// FNV-1a over a chunk's lines, chained from h so a track's items fold into one value. Each
+// line is trimmed first (REAPER indents nested blocks, and a chunk can carry CRs), harmless
+// and empty lines are skipped, and a separator follows every line so that moving text across
+// a line break changes the result.
+inline std::uint64_t fingerprintChunk (std::string_view chunk,
+                                       std::uint64_t h = kFingerprintSeed) noexcept
+{
+    auto mix = [&h] (unsigned char c) { h ^= c; h *= kFingerprintPrime; };
+
+    std::size_t pos = 0;
+    while (pos < chunk.size())
+    {
+        const std::size_t nl  = chunk.find ('\n', pos);
+        const std::size_t end = (nl == std::string_view::npos) ? chunk.size() : nl;
+        std::string_view  line = chunk.substr (pos, end - pos);
+        pos = end + 1;
+
+        const std::size_t a = line.find_first_not_of (" \t\r");
+        if (a == std::string_view::npos)
+            continue;
+        line = line.substr (a, line.find_last_not_of (" \t\r") - a + 1);
+
+        if (chunkLineIsHarmless (line))
+            continue;
+
+        for (const char c : line)
+            mix ((unsigned char) c);
+        mix ((unsigned char) '\n');
+    }
+    return h;
 }
 
 } // namespace rbspec

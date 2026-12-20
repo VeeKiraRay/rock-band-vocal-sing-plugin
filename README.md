@@ -114,14 +114,15 @@ From top to bottom:
 | **Bottom lyric strip**  | The Main (HARM1 / Solo) lyrics, below the highway.                                                                                                             |
 | **Stats panel**         | The project time from REAPER's transport, your live pitch (note name, MIDI number, Hz), and the traffic light.                                                 |
 | **Status bar**          | Faint diagnostics: `N fps \| REAPER priority: on/off \| renderer: CPU/GPU \| calib: X ms`. The fps figure counts frames actually drawn, and reads `--` when nothing needs drawing.                                                                     |
-| **Message bar**         | The chart status (e.g. "Loaded N notes from …"). Turns into an amber ⚠ warning if frames start dropping.                                                       |
-| **Control bar**         | Two rows: Vocal Mode, Lyric Mode and the transport buttons with **Settings** on top; the **Actions** and **Advanced** popups below — see [Controls](#controls).                                    |
+| **Message bar**         | The chart status (e.g. "Loaded N notes from …"). Turns into an amber ⚠ warning if frames start dropping, and shows `Building spectrogram... N%` while a [spectrogram](#spectrogram) is being built. |
+| **Control bar**         | Two rows: Vocal Mode, Lyric Mode and the transport buttons with **Settings** on top; the **Spectrogram**, **Actions** and **Advanced** popups below — see [Controls](#controls).                                    |
 
 ### The note highway
 
 - Notes scroll at the **Note Speed** rate (default 200 px/sec) with the playhead fixed at 30% from the left.
 - In Harmonies mode, parts are colour-coded: **Main cyan**, **Harm2 amber**, **Harm3 brown**. Where a lower part sits on the same sustained pitch as a higher one, its bar is drawn thicker so the overlap stays visible.
 - Lane grid lines mark every 2 semitones. The vertical range auto-fits the loaded notes (± 2 semitones of padding).
+- The note names down the left edge are the lowest and highest lane by default; set **Pitch labels** to **Every lane** to name as many lanes as fit (on a tall range every 2nd, 3rd, 4th, 6th or 12th lane, always including the C's). **Lane shading** tints lanes in dark green so you can tell which note a lane is — **Piano keys** shades the sharps like a piano roll, **Every other lane** alternates so neighbouring notes such as C and C# always differ. Both are in [Settings](#settings-popup), and both help most with the [spectrogram](#spectrogram).
 - **Note names use middle C = C3**, so the Rock Band vocal range (MIDI 36–84) reads **C1–C5**. This matches REAPER's MIDI editor, which is what you will be reading these against. Some other software uses scientific pitch notation, where middle C is C4 and the same range reads C2–C6 — if a tuner or a vocal-range chart names a note an octave above this plugin, that is why. The MIDI numbers are identical either way.
 - The white arrowhead tracks your sung pitch at full (cents) precision, so slides and scoops glide smoothly. When you are within the **Pitch Tolerance** of an active note it locks onto that note's lane — steady green light, steady arrow.
 - As you sing a note correctly, the sung portion of its bar **fills gold** (talkie columns get a faint gold wash on any voiced sound). The diagonal of a **slide** (the bend into a `+` note) fills gold too, wherever your pitch followed the slide's line within the Pitch Tolerance. Stop and scroll around — the gold stays so you can review how the take went, no matter how you move the cursor or what else you tweak in the project. It clears when the next pass starts (playing again after a stop or a seek; each lap of a repeat loop also starts clean); editing a note clears just that note's gold.
@@ -222,7 +223,7 @@ The control bar along the bottom keeps only the things you reach for constantly;
 
 ### Bottom control bar
 
-The top row is the modes and the transport; the bottom row is the two popups, with **Advanced** sitting directly under **Settings**. Anything you set once rather than reach for constantly lives inside a popup.
+The top row is the modes and the transport; the bottom row is three popups, with **Advanced** sitting directly under **Settings**. Anything you set once rather than reach for constantly lives inside a popup.
 
 | Control            | Row | Default   | What it does                                                                                                            |
 | ------------------ | --- | --------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -230,6 +231,7 @@ The top row is the modes and the transport; the bottom row is the two popups, wi
 | **Lyric Mode**     | 1   | Scrolling | Scrolling lyrics (move with the highway) or Static (laid out on the phrase grid).                                      |
 | **`<<` / `>>`**    | 1   | —         | Jump the playhead back / forward 5 seconds (same as the Left / Right arrow keys).                                      |
 | **Settings**       | 1   | —         | Opens the settings popup below.                                                                                        |
+| **Spectrogram**    | 2   | —         | Opens the heatmap popup — see [Spectrogram](#spectrogram). A **!** on the button means the heatmap is out of date or the chart notes are hidden. |
 | **Actions**        | 2   | —         | Opens the take, stem and note-editing popup — see [Actions popup](#actions-popup).                                      |
 | **Advanced**       | 2   | —         | Opens the expert detection/segmentation panel, off by default.                                                          |
 
@@ -267,6 +269,8 @@ Click **Settings** to open these. All of them are saved in the plugin's state, s
 | **Live-mic used**   | off              | Tick when singing into a mic: you sing to what you hear, so your voice is late by the output latency as well — **Output calib** gets added to **Input calib** for detection. Leave off when the plugin listens to playback: a vocal stem or a recorded take is already at its true project time and never made that trip. No effect at 0 ms Output calib. |
 | **Note Speed**      | 200 px/s         | Scroll rate (100–400 px/s, 25 px steps). Higher = faster, notes more spread out; lower = slower, words pack tighter. Highway and lyrics always share this rate.      |
 | **Note markings**   | Both             | What is written above each note on the highway: **Off**, **Lyric only** (what earlier versions drew), **Pitch only**, or **Both**. Lyrics are Main-only; the bracketed pitch (`[D#4]`) appears on every part. In Harmonies mode a harmony's marking is dropped where it would cover the part above — the lead is never dropped. |
+| **Pitch labels**    | Ends only        | Note names down the left edge of the highway: **Ends only** (the lowest and highest lane) or **Every lane** — as many as fit, thinned to every 2nd, 3rd, 4th, 6th or 12th lane on a tall range, always including the C's. Each sits on a dark backing so it stays readable over notes and the spectrogram. |
+| **Lane shading**    | Off              | Tints some lanes dark green so you can tell which note a lane is: **Piano keys** (the sharps, like the black keys of a piano roll) or **Every other lane** (alternating from C, so neighbouring notes always differ). Behind the notes, and on the [spectrogram](#spectrogram) only where the audio is quiet, so it never changes the colour of a heat line. |
 | **Lyrics Size**     | 100 %            | Scales the lyric-strip text (50–200%, 10% steps). The strips — and the window — grow or shrink to match, so the highway keeps its height. Highway note labels are unaffected. |
 | **Squash Guard**    | Off              | What scrolling lyrics do when packed words would overlap: **Spacing** pushes them apart (they glide back as room opens), **Auto-shrink** scales them down (to half size, then condenses), **Hybrid** shrinks a little (≤20%) and pushes the rest. Scrolling mode only — Static lays out whole phrases and never overlaps. |
 | **Octave Wrapping** | on               | Wraps your detected pitch by octave to match the chart's range, so singing an octave too high or low still scores against the right note.                            |
@@ -290,8 +294,9 @@ The plugin can drive REAPER's transport so you can jump around without leaving t
 | **Click anywhere on the highway** | Moves the playhead to the time you clicked. (When [edit mode](#editing-note-pitches) is on, clicking *on a note* drags its pitch instead — empty space still seeks.) |
 | **Left / Right arrow**         | Jump the playhead back / forward 5 seconds (same as the `<<` / `>>` buttons).                    |
 | **Up / Down arrow**            | Speed up / slow down playback — steps REAPER's play rate in 0.1× increments (0.1×–4×). Handy for learning fast passages slowly. |
+| **H**                          | Hide / show the chart notes while the [spectrogram](#spectrogram) is shown.                    |
 
-These all require REAPER (they drive the REAPER transport API) and have no effect in other hosts.
+These all require REAPER (they drive the REAPER transport API) and have no effect in other hosts. Without keyboard focus the keys go to REAPER instead — for example **H** in REAPER's MIDI editor opens *Humanize notes*, which changes nothing unless you apply it.
 
 ---
 
@@ -344,6 +349,45 @@ The **Mic Gate** in Settings is deliberately not repeated here — it applies to
 This is the fastest route to a draft chart: load the stem, then work straight down the **Actions** popup - Stem readout, Analyse stem, Save take - and refine the notes. The sweep stops at the song end (the `[end]` marker on an `EVENTS` track, or the last charted note) so a stray clip parked far down the timeline does not turn a four-minute stem into a twenty-minute scan. It replaces whatever take was on screen, and starting playback part-way through abandons it rather than mixing a half-analysed pass with a sung one.
 
 **Charting from a stem:** put the plugin on a track with the real singer's vocal stem (see "Review takes offline" in [Tips](#tips)), play it through, stop, and save — the exported notes are a draft chart of the actual melody, ready to refine with [note edits](#editing-note-pitches). You do not need any notes on `PART VOCALS` first — with an empty chart the highway draws its axis, playhead and trail across the full singable range, so you can watch the take as it is captured. Leave **Live-mic used** off (the default) while doing this: the export is written at true project time either way, but with it ticked the trail is drawn — and the gold awarded — early against the notes by your Output calib value, so what you see while working would not match what you save.
+
+---
+
+## Spectrogram
+
+The plugin can draw a **spectrogram** — a heatmap of the vocal audio, like REAPER's own spectrogram view — as the highway's background, lined up with the chart. It is there for three jobs:
+
+- **Note length** — where a vowel starts and stops, against the bar charted for it.
+- **Pitch** — each lane is one semitone, so a sung note's lowest bright line sits on its own lane. The lines above it are the same voice's overtones (12, 19 and 24 lanes up), not other notes.
+- **Harmonies** — a second voice shows as a second stack of lines, and the gap between the two stacks is the interval.
+
+REAPER only, and it needs a REAPER new enough to read track audio (the same as **Stem readout**).
+
+**Setting up.** Put the plugin on the track that holds the vocal stem. The spectrogram reads that track's **audio items** directly — not the live input, and not affected by any FX on the track — so it shows what is *ahead* of the playhead and works while stopped. A track with only MIDI items has no audio to show; the popup says so in amber. Drop an audio item onto it and the spectrogram starts building on its own.
+
+**Turning it on.** Click **Spectrogram** (bottom row, left) and tick **Show spectrogram**.
+
+- The part on screen is analysed first, then the rest of the song in the background. A thin bar along the top of the highway and a percentage in the message bar show the progress. A four-minute song takes a few seconds while stopped (just under 4 s on a desktop with the default **Combined** resolution, 2–3 s with the others), longer while playing. REAPER and the plugin both stay usable meanwhile.
+- While it is shown, note bars draw see-through with an outline, and the gold on sung notes is see-through too, so the heat underneath stays visible.
+- **Unticking it only hides it** — the analysis is kept, so showing it again is quick. It is **off again the next time the project is opened**, because it is rebuilt from the audio each session; the tuning settings below are saved.
+- **Hide chart notes** (or the **H** key) hides the notes, their labels and percussion so you can look at the heatmap alone. It only does anything while the heatmap is shown. Scoring carries on, and notes cannot be dragged while hidden. An amber note in the highway corner and a **!** on the Spectrogram button remind you they are hidden. Like the switch above, it is not saved.
+
+**When the audio changes.** Editing an audio item on the track — moving, trimming, splitting, a fade, item volume or pan — marks the spectrogram **out of date** rather than rebuilding it, because edits come in runs and rebuilding after each one would waste the effort. The old heatmap stays on screen, with an amber note in the highway corner, a **!** on the Spectrogram button and a message in the popup. When you are done editing, press **Regenerate** in the popup.
+
+- Selecting items or tracks does not count, and neither do track volume, pan, mute or FX (the spectrogram reads the audio before them), nor edits on other tracks.
+- **Undo keeps it out of date**, even when the undo puts back exactly the audio the heatmap was built from — press **Regenerate** to clear it. That is deliberate: rebuilding once is cheaper than trusting every way back to be detected.
+- **Not detected:** replacing the audio file on disk outside REAPER (for example re-exporting a stem to the same file name). Press **Regenerate** after doing that.
+
+**Tuning.** The **TUNING** section of the popup — saved with the project; **Restore** puts them all back.
+
+| Control | Default | What it does |
+| --- | --- | --- |
+| **Resolution** | Combined | What the analysis favours. **Note timing**: crisp note starts and ends, blurred pitch. **Pitch & harmonies**: sharp pitch lines and close voices told apart, smeared starts and ends. **Balanced**: in between. **Combined**: runs both Note timing and Pitch & harmonies and keeps only what they agree on — sharp lines cut to their real length — at the cost of a slower build. Because it shows only what both agree on, a fast-moving or faint sound can come out patchy or faint; if a passage looks wrong in one mode, try another. On a slow computer, pick a faster mode before switching the spectrogram on. Changing it analyses the whole song again. |
+| **Brightness** | +9 dB | Lifts or lowers the whole heatmap (−24 to +24 dB). Raise it for a quiet stem; lower it if everything glows. |
+| **Contrast** | 50 % | Higher makes the voice's lines brighter and thinner and drops faint detail into the background; lower brings out faint detail, such as a quiet second voice, with dimmer lines and a busier background. |
+| **Palette** | Heat | **Heat**: a black – red – yellow ramp. **Muted**: navy to pale violet, darker than the notes, trail and markers drawn over it. |
+| **Pitch range** | Full range | How much of the pitch axis to show while the spectrogram is on. **Full range**: the whole vocal range, C1–C5, fixed — room for every voice and octave error. **Follow chart**: the highway's usual range, moving with the chart's range shifts. **Chart + 1 / + 2 octaves**: the same with half or a whole octave more above and below, for harmonies and overtones near the melody. Never re-analyses. |
+
+**Reading it.** Set **Pitch labels** to **Every lane** and try a **Lane shading** in [Settings](#settings-popup) to see which note a line is on. With a vocal stem playing, the pitch trail landing on the bright lowest line is also a quick check that **Input calib** is right.
 
 ---
 
@@ -428,6 +472,10 @@ On a MIDI/synth track, FX order matters — placed *after* the synth the plugin 
 
 **My singing is mixed with other audio in the detection.**
 The plugin hears everything on its track. For a pure mic signal, put it on a **new, empty track** with no audio or MIDI items — any item on the track gets fed into pitch detection alongside your voice.
+
+**The spectrogram is blank, or says "no audio items on this track".** It reads the audio items on the plugin's own track. Move the plugin to the track with the vocal stem, or put the stem on this one — it starts building on its own once audio arrives. A MIDI-only track has nothing to show.
+
+**The spectrogram does not match the audio after an edit.** Press **Regenerate** in the Spectrogram popup. Edits mark it out of date rather than rebuilding it, an undo keeps it marked, and replacing the audio file on disk outside REAPER is not detected at all — see [When the audio changes](#spectrogram).
 
 ---
 

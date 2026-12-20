@@ -111,8 +111,8 @@ constexpr double kRefreshSlack = 0.1;
 
 // The frame rate the Frame cap can actually deliver on this display. VBlank drives the
 // frame loop, so an accepted frame interval is a whole number of refreshes: a 60 fps cap
-// on a 144 Hz panel gives 144 / 3 = 48 (CLAUDE.md Performance lessons, the cap quantises to
-// the refresh rate). refreshFps is the measured tick rate; 0 means not measured yet.
+// on a 144 Hz panel gives 144 / 3 = 48 (measured on a 60 Hz and a 144 Hz monitor,
+// 2026-08-29). refreshFps is the measured tick rate; 0 means not measured yet.
 inline double deliverableFps (double capFps, bool uncapped, double refreshFps) noexcept
 {
     if (refreshFps <= 0.0) return uncapped ? 0.0 : capFps;

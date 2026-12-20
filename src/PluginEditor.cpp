@@ -14,7 +14,7 @@
 // The placement rule must therefore stay identical to LookAndFeel_V2::getTooltipBounds —
 // it lives in rbtip::tooltipBounds (src/TooltipBounds.h), pure and unit-tested, precisely
 // because a hand-written variant of it here once dropped the vertical above/below flip and
-// put the box under the cursor, which flickers. See the tooltip gotcha in CLAUDE.md.
+// put the box under the cursor, which flickers; TooltipBounds.h has the full story.
 // Applied to the editor's TooltipWindow so it covers main panel + settings popup.
 
 struct TooltipLAF : public juce::LookAndFeel_V4
@@ -63,7 +63,7 @@ struct TooltipLAF : public juce::LookAndFeel_V4
 // processor's persisted savedRenderer (0 = CPU, 2 = GL-persist). These helpers are
 // the only place the mapping exists. Invariant: GLSession is NEVER persisted —
 // savedRenderer's legal domain is {0, 2}, so a session-only GL choice deliberately
-// reverts to CPU on the next editor open (see CLAUDE.md, settings persistence).
+// reverts to CPU on the next editor open - which is what "session only" promises.
 
 enum class Renderer { CPU, GLSession, GLPersist };
 
@@ -1565,7 +1565,9 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
         // The popup must stay editor-parented (`this`) so it inherits the host's
         // editor scale transform. A nullptr/desktop parent was tried twice
         // (2026-07-18) to stop the panel clipping at small window heights and
-        // reverted both times — see the CallOutBox gotcha in CLAUDE.md. Instead the
+        // reverted both times: a desktop window does not inherit that transform, so its
+        // text rendered visibly smaller, and compensating with setTransform still
+        // rendered wrong on a mixed-DPI two-monitor setup. Instead the
         // panel scrolls inside SettingsScroller when taller than the window (minus
         // headroom for the CallOutBox border + arrow).
         auto content = std::make_unique<SettingsScroller> (std::move (panel),

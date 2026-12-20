@@ -210,7 +210,7 @@ TEST_CASE ("latency: detection chain reports onsets and legato steps late by a m
     // both be satisfied by one calibration number. Pinned at ~2 hops in both directions:
     // this is a documented, deliberate residual, so the test fails if it grows *or* if it
     // silently disappears (which would mean the median bypass changed and this comment,
-    // and the calibration guidance in CLAUDE.md, went stale).
+    // and the calibration guidance in the README and the Input calib tooltip, went stale).
     REQUIRE (stepMs - onsetMs > 1.5 * hopMs);
     REQUIRE (stepMs - onsetMs < 2.5 * hopMs);
 }

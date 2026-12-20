@@ -64,7 +64,7 @@ private:
 
     // Returns the chartNotes index of the editable note under a component-space point,
     // or -1 if none. Uses the geometry cached by the last drawHighway() so the hit zone
-    // matches what's on screen. See note-editing in CLAUDE.md.
+    // matches what's on screen.
     int hitTestNote (juce::Point<int>) const;
 
     bool harmoniesMode() const;   // true when the Harmonies mode is selected
@@ -667,7 +667,7 @@ private:
     uint32_t frameTicks      { 0 };   // onFrame() entries, counted before the throttle
     uint32_t paintsRequested { 0 };   // repaint() calls the idle gate approved
     // Written from paint(), which runs on the OpenGL thread when a context is attached.
-    // JUCE holds the MessageManagerLock around it (see the OpenGL note in CLAUDE.md), so
+    // JUCE holds the MessageManagerLock around it (attachTo with component painting does), so
     // the neighbouring lastPaintSeconds gets away with being plain — but a counter is one
     // relaxed increment and should not lean on that.
     std::atomic<uint32_t> paintsDelivered { 0 };

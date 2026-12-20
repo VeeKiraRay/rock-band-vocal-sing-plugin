@@ -17,7 +17,9 @@
 // straight back in the same place — a hard flicker. An earlier hand-written version of
 // this rule placed the box's top edge 6 px *above* the cursor, so the cursor was always
 // inside it vertically; only the horizontal offset kept them apart, and clamping to the
-// parent removed even that near the edges. See the tooltip gotcha in CLAUDE.md.
+// parent removed even that near the edges. Found 2026-08-29: the minimum window width is also
+// the default, and text wraps at 400 px, so it hit long tooltips at the default size and
+// vanished on a wide window - which made it look intermittent.
 
 namespace rbtip
 {

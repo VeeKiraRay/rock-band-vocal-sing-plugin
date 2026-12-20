@@ -33,8 +33,8 @@ option(RB_PAINT_PROFILE "Show per-section paint timings in the status bar" OFF)
 # load (processBlock as a fraction of its deadline) and the achieved hop rate to the status
 # bar. Separate from RB_PAINT_PROFILE so the detector can be measured without paint
 # instrumentation perturbing the same status bar. Same 0/1 always-defined contract.
-# Measure in RELEASE ONLY - Debug's unoptimised FFT makes the numbers meaningless
-# (see the paint-profiling lesson in CLAUDE.md).
+# Measure in RELEASE ONLY - Debug's unoptimised FFT makes the numbers meaningless, as the
+# 2026-07 paint phase found for drawing (Debug's software rasteriser ~9x slower per pixel).
 option(RB_PITCH_PROFILE "Show pitch-detector timings in the status bar" OFF)
 
 if (RBVS_BUILD_TESTS)

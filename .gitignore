@@ -14,7 +14,9 @@
 .idea/
 *.user
 
-# Local working context (see CLAUDE.md's Local working context section)
+# Local working context: notes for working on this machine, not part of the project.
+# CLAUDE.md was tracked until 2026-12 and stays in history up to then.
+/CLAUDE.md
 CLAUDE.local.md
 
 # OS cruft
@@ -28,3 +30,4 @@ Thumbs.db
 # imported charts) plus any .mid dropped in for inspection. Useful to Claude and
 # to local debugging, not to the shipped plugin.
 /_dev_tools
+/docs

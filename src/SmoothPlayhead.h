@@ -25,7 +25,8 @@
 // picture moves on every tick and frame-to-frame unevenness roughly halves.
 //
 // It only ever feeds the *drawing* timeline. Scoring stays on hop timestamps and anything
-// written to the project stays raw (CLAUDE.md, the three-timelines gotcha), so an estimate
+// written to the project stays raw (the editor keeps drawing, detection and raw project time
+// apart - drawingOffsetSec / detectionOffsetSec in PluginEditor.h), so an estimate
 // error can move the picture by a few milliseconds but can never change a score or an
 // exported note.
 //

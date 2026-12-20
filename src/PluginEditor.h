@@ -226,6 +226,17 @@ private:
     // it is clicked.
     void setSpectrogramOn (bool on);
     void regenerateSpectrogram();
+    // The popup's Hide chart notes. Only while the heatmap is shown: hidden notes on a plain
+    // highway would look broken, with nothing on screen saying why. While hidden, the bars,
+    // their labels and percussion are not drawn, the arrowhead does not snap onto lanes it
+    // cannot show, and hitTestNote finds nothing, so no note can be dragged blind. Scoring
+    // carries on. Flagged like out of date: the badge, and a highway note that outranks it.
+    // Also on the H key (keyPressed).
+    void setChartNotesHidden (bool hidden);
+    bool chartNotesHidden() const noexcept
+    {
+        return audioProcessor.spectrogramOn && audioProcessor.spectrogramHideNotes;
+    }
     // The popup's tuning rows. Saved to the processor at once; a new Resolution reaches the
     // cache through updateSpectrogramSource (a rebuild), the rest only the colour table.
     void setSpectrogramTuning (const rbspec::Tuning& t);

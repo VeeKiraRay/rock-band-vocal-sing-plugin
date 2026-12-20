@@ -189,6 +189,10 @@ public:
     // survive the plugin instance, so a persisted On would start a whole-song analysis on
     // every project open. Declared after reaperApi, whose address the cache's reader holds.
     bool          spectrogramOn { false };
+    // Hide chart notes, for looking at the heatmap alone. Applies only while the heatmap is
+    // shown (the editor's chartNotesHidden()), and session-only like the switch above, so a
+    // project can never open with its notes missing.
+    bool          spectrogramHideNotes { false };
     rbspec::Cache spectrogram;
 
     // ── Audio thread -> UI thread ─────────────────────────────────────────────

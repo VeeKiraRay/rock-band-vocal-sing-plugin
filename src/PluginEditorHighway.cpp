@@ -132,7 +132,8 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     // true pitch on a true-frequency background. Scoring's own wrap range
     // (chartMinPitch/chartMaxPitch) is untouched. With the heatmap hidden the widening is zero,
     // so the plain highway is exactly what it was.
-    const bool heatOn    = audioProcessor.spectrogramOn;
+    const bool heatOn      = audioProcessor.spectrogramOn;
+    const bool notesHidden = chartNotesHidden();   // the popup's Hide chart notes
     const bool heatFixed = heatOn && specTuning.range == rbspec::PitchRange::Full;
     const int  heatExtra = heatOn ? rbspec::extraSemitones (specTuning.range) : 0;
     const auto shape     = [heatExtra] (rbhighway::Range r) { return rbhighway::widenedRange (r, heatExtra); };
@@ -508,12 +509,16 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
         }
     };
 
-    if (harmoniesMode())
+    // Hidden notes skip the bars and, with nothing collected, the markings below too.
+    if (! notesHidden)
     {
-        drawNotesForPart (VocalPart::Harm3);
-        drawNotesForPart (VocalPart::Harm2);
+        if (harmoniesMode())
+        {
+            drawNotesForPart (VocalPart::Harm3);
+            drawNotesForPart (VocalPart::Harm2);
+        }
+        drawNotesForPart (VocalPart::Main);
     }
-    drawNotesForPart (VocalPart::Main);
 
     // ── Note markings: place, then draw ───────────────────────────────────────
     // Bars are drawn Harm3 → Harm2 → Main so the lead lands on top; labels are placed in
@@ -643,7 +648,8 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     // timing line through it, as in game. A hit fills the core gold, growing from the
     // centre (rbperc::fillProgress). Drawn over the note bars on purpose: the two only ever
     // share time on a chart the overlap colour is warning about, and then the warning is
-    // the thing worth seeing.
+    // the thing worth seeing. Hidden with the other chart notes.
+    if (! notesHidden)
     {
         const auto& perc = audioProcessor.getChartPercussion();
         const float r    = juce::jlimit (5.0f, 12.0f, (float) area.getHeight() * 0.0825f);
@@ -792,6 +798,9 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
             // note's lane — hides natural jitter while the traffic light shows GREAT.
             // Same windowed scan as the traffic light (notes are sorted, non-overlapping),
             // at t: the pitch shown is the one belonging there, so the notes must be too.
+            // Not while the notes are hidden: it would pull the arrowhead onto a lane with no
+            // bar, off the true pitch the heatmap beneath it shows.
+            if (! notesHidden)
             {
                 auto snapIt = std::lower_bound (notes.begin(), notes.end(), t - kNoteLookback,
                     [] (const NoteInfo& n, double v) { return n.startTime < v; });
@@ -878,7 +887,15 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
 
         juce::String note;
         juce::Colour noteCol (0xaaffcc44);
-        switch (state)
+
+        // Hidden notes outrank everything here: an empty highway with no explanation looks
+        // broken, while out of date still shows in the popup and on its badge.
+        if (notesHidden)
+        {
+            note    = "Chart notes hidden - press H or use the Spectrogram popup";
+            noteCol = juce::Colour (0xffffb030);
+        }
+        else switch (state)
         {
             case SpecState::Stale:
                 note    = "Spectrogram out of date - Regenerate in the Spectrogram popup";

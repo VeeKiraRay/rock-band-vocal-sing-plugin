@@ -1031,6 +1031,7 @@ struct SpecPanelState
     bool         canUse        { false };   // REAPER, with the audio-reading API
     bool         canRegenerate { false };   // on, and reading a track
     bool         stale         { false };
+    bool         hideNotes     { false };
     juce::String status;
 };
 
@@ -1042,6 +1043,7 @@ public:
     {
         std::function<SpecPanelState()>            getState;
         std::function<void(bool)>                  setOn;
+        std::function<void(bool)>                  setHideNotes;
         std::function<void()>                      onRegenerate;
         std::function<rbspec::Tuning()>            getTuning;
         std::function<void(const rbspec::Tuning&)> setTuning;
@@ -1055,6 +1057,11 @@ public:
             "stops, the pitch it sits on, and any second voice. Built in the background. "
             "Turning it off only hides it and keeps the analysis. Off again the next time the "
             "project is opened.";
+        static const juce::String kTipHide =
+            "Hide the chart's notes - the bars, their labels and percussion - to look at the "
+            "heatmap alone. Only while the heatmap is shown. Scoring carries on, and notes "
+            "cannot be dragged while hidden. Shortcut: H, with the plugin window focused. "
+            "Off again the next time the project is opened.";
         static const juce::String kTipRegen =
             "Analyse this track's audio again. Needed after the audio changes - an item "
             "moved, trimmed or replaced, or an undo of one. The old heatmap stays on screen "
@@ -1102,6 +1109,14 @@ public:
         showToggle.onClick = [this]
         {
             if (cbs.setOn) cbs.setOn (showToggle.getToggleState());
+            refreshFromEditor();
+        };
+
+        setupLabel (hideLabel, "Hide chart notes", kTipHide);
+        setupToggle (hideToggle, false, kTipHide);
+        hideToggle.onClick = [this]
+        {
+            if (cbs.setHideNotes) cbs.setHideNotes (hideToggle.getToggleState());
             refreshFromEditor();
         };
 
@@ -1200,7 +1215,7 @@ public:
     static constexpr int kH = 2 * settingsLayout::kPad
                             + settingsLayout::kHdrH + settingsLayout::kHdrGap
                             + 2 * settingsLayout::kRowH + settingsLayout::kRowGap  // note
-                            + (settingsLayout::kRowH + settingsLayout::kRowGap)      // switch
+                            + 2 * (settingsLayout::kRowH + settingsLayout::kRowGap)  // switch, hide notes
                             + kStatusH + settingsLayout::kRowGap                   // status
                             + (settingsLayout::kRowH + settingsLayout::kRowGap)      // Regenerate
                             + settingsLayout::kSecGap
@@ -1231,6 +1246,7 @@ public:
         area.removeFromTop (kRowGap);
 
         layoutRow (showLabel, showToggle, 24);
+        layoutRow (hideLabel, hideToggle, 24);
 
         // Full width rather than a labelled row: "out of date" has to say what to do about
         // it, which does not fit beside a label.
@@ -1263,6 +1279,12 @@ private:
 
         showToggle.setToggleState (s.on, juce::dontSendNotification);
         showToggle.setEnabled (s.canUse);
+
+        // Live whenever the heatmap could be, like the tuning rows: it can be set before the
+        // heatmap is shown, and simply does nothing until then. Followed on every poll, so the
+        // H key shows up here while the popup is open.
+        hideToggle.setToggleState (s.hideNotes, juce::dontSendNotification);
+        hideToggle.setEnabled (s.canUse);
 
         // Only touched when it changes: setText on every tick would repaint the label 10
         // times a second for nothing.
@@ -1315,8 +1337,8 @@ private:
 
     Callbacks cbs;
 
-    juce::Label        specHeader, noteLabel, showLabel, statusText, regenLabel;
-    juce::ToggleButton showToggle;
+    juce::Label        specHeader, noteLabel, showLabel, hideLabel, statusText, regenLabel;
+    juce::ToggleButton showToggle, hideToggle;
     juce::TextButton   regenBtn { "Regenerate" };
 
     juce::Label        tuneHeader, resLabel, brightLabel, contrastLabel, paletteLabel, rangeLabel,
@@ -1614,6 +1636,7 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
             const auto  st   = safe->spectrogramState();
 
             s.on            = safe->audioProcessor.spectrogramOn;
+            s.hideNotes     = safe->audioProcessor.spectrogramHideNotes;
             s.canUse        = api.canAnalyzeOffline();
             s.canRegenerate = s.on && spec.isAttached();
             s.stale         = (st == SpecState::Stale);
@@ -1649,6 +1672,7 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
         };
         cbs.setOn        = [safe] (bool v) { if (safe) safe->setSpectrogramOn (v); };
         cbs.onRegenerate = [safe]()        { if (safe) safe->regenerateSpectrogram(); };
+        cbs.setHideNotes = [safe] (bool v) { if (safe) safe->setChartNotesHidden (v); };
         cbs.getTuning    = [safe]()        { return safe ? safe->specTuning : rbspec::Tuning {}; };
         cbs.setTuning    = [safe] (const rbspec::Tuning& t)
         {
@@ -1781,6 +1805,7 @@ juce::Rectangle<int> RBVocalSingAudioProcessorEditor::getHighwayArea() const
 int RBVocalSingAudioProcessorEditor::hitTestNote (juce::Point<int> pt) const
 {
     if (lastHighwayArea.isEmpty() || ! lastHighwayArea.contains (pt)) return -1;
+    if (chartNotesHidden()) return -1;   // nothing on screen to grab
     if (lastNoteH <= 0.0f) return -1;
 
     const auto&  notes = audioProcessor.getChartNotes();
@@ -2048,6 +2073,23 @@ bool RBVocalSingAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
             cachedPlayRate = stepRateUp (cachedPlayRate);
             audioProcessor.reaperApi.CSurf_OnPlayRateChange (cachedPlayRate);
         }
+        return true;
+    }
+
+    // H: Hide chart notes, the Spectrogram popup's checkbox. Plain H only - with Ctrl, Alt
+    // or Cmd held the key is left to REAPER's own shortcuts. Only where the heatmap can
+    // exist at all, matching the checkbox. With the heatmap off nothing on screen changes,
+    // so a flash says what the key did; with it on, the notes and the corner note do.
+    const auto mods = key.getModifiers();
+    if ((key.getTextCharacter() == 'h' || key.getTextCharacter() == 'H')
+        && ! (mods.isCtrlDown() || mods.isAltDown() || mods.isCommandDown())
+        && audioProcessor.reaperApi.canAnalyzeOffline())
+    {
+        const bool hide = ! audioProcessor.spectrogramHideNotes;
+        setChartNotesHidden (hide);
+        if (! audioProcessor.spectrogramOn)
+            flashMsg (hide ? "Hide chart notes on - applies while the spectrogram is shown"
+                           : "Hide chart notes off");
         return true;
     }
 
@@ -2342,6 +2384,12 @@ void RBVocalSingAudioProcessorEditor::setSpectrogramOn (bool on)
     // switch can never be on with nothing able to fill it.
     audioProcessor.spectrogramOn = on && audioProcessor.reaperApi.canAnalyzeOffline();
     updateSpectrogramSource();
+}
+
+void RBVocalSingAudioProcessorEditor::setChartNotesHidden (bool hidden)
+{
+    audioProcessor.spectrogramHideNotes = hidden;
+    repaint();   // a stopped editor has nothing else to redraw it
 }
 
 void RBVocalSingAudioProcessorEditor::regenerateSpectrogram()
@@ -2860,7 +2908,8 @@ void RBVocalSingAudioProcessorEditor::onFrame()
             specStep = spec.percentReady() / kSpecProgressStepPct;
     }
     // Not a paint input: the badge is its own component and repaints when shown or hidden.
-    specBadge.setVisible (specState == SpecState::Stale);
+    // One "!" for both things the popup can fix: a heatmap out of date, and hidden notes.
+    specBadge.setVisible (specState == SpecState::Stale || chartNotesHidden());
 
     const bool changed = (displayPlayTime != lastPaintTime)
                       || (specState       != lastPaintSpecState)

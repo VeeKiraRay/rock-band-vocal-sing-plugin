@@ -421,6 +421,7 @@ TEST_CASE ("chartloader solo: songEndTime from [end] event on EVENTS track, trim
     proc.loadMidiFile (file);
 
     REQUIRE (proc.songEndTime == Catch::Approx (180.0).margin (0.001));
+    REQUIRE (proc.songEndFromMarker);
 }
 
 TEST_CASE ("chartloader solo: songEndTime is read even with no PART VOCALS track",
@@ -447,6 +448,7 @@ TEST_CASE ("chartloader solo: songEndTime is read even with no PART VOCALS track
     REQUIRE (proc.chartStatus.contains ("No 'PART VOCALS' track found"));
     // ...but the sweep bound survives it.
     REQUIRE (proc.songEndTime == Catch::Approx (240.0).margin (0.001));
+    REQUIRE (proc.songEndFromMarker);
 }
 
 TEST_CASE ("chartloader solo: songEndTime fallback uses max end time, not last-starting note (2026-07 code review, 1.4)",
@@ -467,6 +469,10 @@ TEST_CASE ("chartloader solo: songEndTime fallback uses max end time, not last-s
     // chartNotes.back().endTime, which on a start-time-sorted vector would be the
     // last-STARTING note's end (25.0 here).
     REQUIRE (proc.songEndTime == Catch::Approx (50.0).margin (0.001));
+
+    // ...and is flagged as a fallback: the spectrogram overlay clamps to a real [end]
+    // marker only, since the last charted note is not where the stem stops.
+    REQUIRE_FALSE (proc.songEndFromMarker);
 }
 
 TEST_CASE ("chartloader solo: missing PART VOCALS track reports status with track listing", "[chartloader][solo]")

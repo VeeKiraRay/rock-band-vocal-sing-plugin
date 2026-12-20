@@ -197,6 +197,7 @@ void RBVocalSingAudioProcessor::clearChart()
     chartMinPitch = 48;
     chartMaxPitch = 84;
     songEndTime   = -1.0;
+    songEndFromMarker = false;
     chartStatus   = {};
     ++chartVersion;  // even a failed load (clear with no finalize) must invalidate editor caches
 }
@@ -387,6 +388,7 @@ void RBVocalSingAudioProcessor::readChartFromReaper()
                     if (juce::String (evBuf).trim() == "[end]")
                     {
                         songEndTime = reaperApi.MIDI_GetProjTimeFromPPQPos (take, ppq);
+                        songEndFromMarker = true;
                         foundEnd = true;
                     }
                 }
@@ -631,6 +633,7 @@ void RBVocalSingAudioProcessor::loadMidiFile (const juce::File& file)
             if (msg.isTextMetaEvent() && msg.getTextFromTextMetaEvent().trim() == "[end]")
             {
                 songEndTime = msg.getTimeStamp();  // already in seconds (convertTimestampTicksToSeconds called)
+                songEndFromMarker = true;
                 break;
             }
         }

@@ -69,6 +69,7 @@ target_sources(RBVocalSing
         src/ChartLoader.cpp
         src/TakeExport.cpp
         src/StemAudioReader.cpp
+        src/SpectrogramAnalyzer.cpp
         src/PluginEditor.cpp
         src/PluginEditorHighway.cpp
         src/PluginEditorLyrics.cpp
@@ -108,6 +109,7 @@ if (RBVS_BUILD_TESTS)
             src/ChartLoader.cpp
             src/TakeExport.cpp
             src/StemAudioReader.cpp
+            src/SpectrogramAnalyzer.cpp
             src/PluginEditor.cpp
             src/PluginEditorHighway.cpp
             src/PluginEditorLyrics.cpp
@@ -122,6 +124,7 @@ if (RBVS_BUILD_TESTS)
             tests/TakeExportTests.cpp
             tests/HighwayRangeTests.cpp
             tests/SpectrogramTests.cpp
+            tests/SpectrogramAnalyzerTests.cpp
             tests/SlideHitsTests.cpp
             tests/NoteMarkingsTests.cpp
             tests/PercussionHitsTests.cpp

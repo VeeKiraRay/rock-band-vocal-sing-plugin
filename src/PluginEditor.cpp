@@ -1851,6 +1851,59 @@ void RBVocalSingAudioProcessorEditor::cancelStemSweep()
     flashMsg ("Stem analysis cancelled.");
 }
 
+// ─── Spectrogram overlay: driving the processor-owned cache ──────────────────
+
+void RBVocalSingAudioProcessorEditor::updateSpectrogramSource()
+{
+    auto&       spec = audioProcessor.spectrogram;
+    const auto& api  = audioProcessor.reaperApi;
+
+    if (! audioProcessor.spectrogramOn || ! api.canAnalyzeOffline())
+    {
+        // Off frees the cache (~10 MB per 4 minutes) and the accessor: nothing is looking
+        // at either, and switching back on fills the screen again within a frame or two.
+        if (spec.isAttached())
+            spec.detach();
+        return;
+    }
+
+    // The plugin's own track, asked for at point of use (see startStemSweep). Moving the FX
+    // to another track lands here as a different track, which marks a built heatmap stale
+    // (Cache::attach). A media edit does the same inside validate(); nothing here rebuilds.
+    void* selfTrack = (audioProcessor.reaperHost != nullptr)
+                          ? audioProcessor.reaperHost->getReaperParent (1)
+                          : nullptr;
+    if (! spec.attach (api, selfTrack))
+        return;
+
+    // Clamp to an explicit [end] marker only — see Cache::validate for why the last-note
+    // fallback is not a bound here.
+    spec.validate (audioProcessor.songEndFromMarker ? audioProcessor.songEndTime : -1.0);
+}
+
+void RBVocalSingAudioProcessorEditor::advanceSpectrogram()
+{
+    auto& spec = audioProcessor.spectrogram;
+
+    // The sweep and the build compete for the same frame time; a sweep is short and the
+    // user is waiting on it, so it goes first.
+    if (! audioProcessor.spectrogramOn || ! spec.isAttached() || spec.complete() || sweepActive)
+        return;
+
+    // What is on screen, in project time: columns are drawn through the drawing timeline
+    // exactly like chart notes, with the playhead at 30 % of the highway (drawHighway's phX).
+    // Before the first paint the area is empty, and nearest-the-playhead order alone is fine.
+    const double         t = drawTime();
+    rbspec::BlockRange   visible;
+    if (const int w = lastHighwayArea.getWidth(); w > 0 && pixPerSec > 0.0f)
+    {
+        visible.first = rbspec::blockForTime (t - 0.3 * w / pixPerSec);
+        visible.last  = rbspec::blockForTime (t + 0.7 * w / pixPerSec);
+    }
+
+    spec.build (visible, t, lastIsPlaying ? kSpecBudgetPlayingSec : kSpecBudgetStoppedSec);
+}
+
 // ─── Offline stem readout (cursor-follow) ─────────────────────────────────────
 // While stopped, REAPER delivers no audio to processBlock, so a stem under the cursor
 // reads as nothing. These two read it directly through the accessor instead, so the whole
@@ -2222,6 +2275,10 @@ void RBVocalSingAudioProcessorEditor::onFrame()
             // the live detector's work for no extra information.
             if (stemReadoutActive())
                 updateStemReadout();
+
+            // Track follow and media-edit invalidation for the spectrogram overlay. Poll
+            // rate is plenty: an edit shows within 50 ms, and validation is one call.
+            updateSpectrogramSource();
         }
 
         if (lastIsPlaying)
@@ -2253,6 +2310,10 @@ void RBVocalSingAudioProcessorEditor::onFrame()
     // work the user is waiting on, so it should finish as fast as the budget allows.
     if (sweepActive)
         advanceStemSweep();
+
+    // Every frame for the same reason, but budgeted far tighter while playing. After
+    // displayPlayTime, so on-screen blocks are judged against this frame's drawn position.
+    advanceSpectrogram();
 
     // Accumulate note-hit coverage and the pitch trail against this frame's final
     // play time.

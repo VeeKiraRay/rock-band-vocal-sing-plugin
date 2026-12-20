@@ -8,6 +8,7 @@
 #include "PitchDetector.h"  // rbpitch::Detector — the pitch-detection front end
 #include "TakeExport.h"     // rbtake::SegmentationParams — defaults for the tuning below
 #include "PercussionHits.h" // rbperc::Note — the chart's percussion notes
+#include "SpectrogramAnalyzer.h" // rbspec::Cache — the spectrogram overlay's blocks
 
 // Which vocal part a note belongs to. Main = Solo (PART VOCALS) or HARM1 (lead) —
 // both render cyan with lyrics below the highway. Harm2/Harm3 render in their own
@@ -96,6 +97,10 @@ public:
 
     ~RBVocalSingAudioProcessor() override
     {
+        // Destroy the overlay's AudioAccessor while REAPER's host interface is still held,
+        // rather than leaving it to member destruction order.
+        spectrogram.detach();
+
         if (reaperHost != nullptr)
             reaperHost->release();   // balances the queryInterface add-ref (handover)
     }
@@ -168,8 +173,21 @@ public:
     const std::vector<PitchSection>& getChartPitchSections() const { return chartPitchSections; }
     juce::String chartStatus;
     double songEndTime  { -1.0 };  // seconds; from EVENTS [end] event or last note fallback
+    // True when songEndTime came from an explicit EVENTS [end] marker rather than the
+    // last-note fallback. The spectrogram overlay clamps to the marker only: while charting,
+    // the stem past the last charted note is exactly the part that needs looking at.
+    bool   songEndFromMarker { false };
     int chartMinPitch { 48 };
     int chartMaxPitch { 84 };
+
+    // ── Spectrogram overlay -- UI thread only ───────────────────────────────────
+    // Owned here rather than by the editor so closing the FX window keeps both the switch
+    // and the analysed blocks; the editor only drives the build. The switch is deliberately
+    // session-only — absent from get/setStateInformation — because the cache does not
+    // survive the plugin instance, so a persisted On would start a whole-song analysis on
+    // every project open. Declared after reaperApi, whose address the cache's reader holds.
+    bool          spectrogramOn { false };
+    rbspec::Cache spectrogram;
 
     // ── Audio thread -> UI thread ─────────────────────────────────────────────
     std::atomic<float>  currentFrequency    { 0.0f };

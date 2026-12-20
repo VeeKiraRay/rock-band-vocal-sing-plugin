@@ -186,6 +186,20 @@ private:
     // window fill plus ~11 hops, comfortably past the 6 required.
     static constexpr double kStemReadSec = 0.15;
 
+    // ── Spectrogram overlay (message thread only) ─────────────────────────────
+    // The switch and the cache live on the processor (audioProcessor.spectrogramOn /
+    // .spectrogram) so closing the FX window keeps them; the editor only drives the build.
+    // Poll rate: follow the plugin's own track and notice media edits.
+    void updateSpectrogramSource();
+    // Frame rate: analyse on-screen blocks first, then the rest of the song, within a
+    // wall-clock budget per frame — the sweep's pattern, but this also runs during
+    // playback, so it gets a much smaller slice while playing. A whole song is an estimated
+    // few seconds of work on a desktop and must never be one blocking job.
+    void advanceSpectrogram();
+
+    static constexpr double kSpecBudgetPlayingSec = 0.004;
+    static constexpr double kSpecBudgetStoppedSec = 0.015;
+
     // ── Note drag-edit state (message thread only) ────────────────────────────
     bool  dragActive      { false };
     int   dragNoteIndex   { -1 };   // index into chartNotes of the note being dragged

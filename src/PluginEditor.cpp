@@ -2135,7 +2135,8 @@ void RBVocalSingAudioProcessorEditor::advanceSpectrogram()
         return;
 
     spec.build (visibleSpecBlocks(), drawTime(),
-                lastIsPlaying ? kSpecBudgetPlayingSec : kSpecBudgetStoppedSec);
+                lastIsPlaying ? kSpecReadBudgetPlayingSec : kSpecReadBudgetStoppedSec,
+                reaperPriority ? 1 : INT_MAX);
 }
 
 RBVocalSingAudioProcessorEditor::SpecState RBVocalSingAudioProcessorEditor::spectrogramState() const

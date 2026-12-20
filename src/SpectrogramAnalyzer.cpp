@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <deque>
+#include <mutex>
 #include <string_view>
+#include <utility>
 
 // Design notes live in SpectrogramAnalyzer.h and Spectrogram.h.
 
@@ -52,7 +55,106 @@ void Analyzer::analyseColumn (const float* windowStart, std::uint8_t* rowsOut)
                                         * norm);
 }
 
+void Analyzer::analyseBlock (const float* input, std::uint8_t* levelsOut)
+{
+    for (int c = 0; c < kColumnsPerBlock; ++c)
+        analyseColumn (input + (std::size_t) (c * kHopSamples), levelsOut + (std::size_t) c * kNumRows);
+}
+
+// ─── Cache worker ────────────────────────────────────────────────────────────
+// The transforms, off REAPER's UI thread. It never touches the REAPER API — a job arrives
+// with its audio already read on the message thread — and shares nothing with the cache but
+// its two queues, locked only to move a job in or a result out. It has its own Analyzer, so
+// it never races the cache's, which on the message thread only answers window-geometry
+// questions (and analyses, Inline).
+//
+// Low priority: nothing waits on a block except a picture, and a build must not compete
+// with REAPER's own threads, which was the whole problem with running it on the UI thread.
+
+class Cache::Worker : public juce::Thread
+{
+public:
+    Worker() : juce::Thread ("RB Vocal spectrogram") {}
+
+    // A block is at most ~115 ms of transforms (Debug), and the loop checks between columns.
+    ~Worker() override { stopThread (5000); }
+
+    void submit (Job job)
+    {
+        {
+            const std::scoped_lock lock (mutex);
+            jobs.push_back (std::move (job));
+        }
+        notify();
+    }
+
+    // Drops every job not yet started and says how many. The one running finishes, and its
+    // result is told apart by its generation when it is collected.
+    int dropQueued()
+    {
+        const std::scoped_lock lock (mutex);
+        const int n = (int) jobs.size();
+        jobs.clear();
+        return n;
+    }
+
+    std::vector<Result> takeResults()
+    {
+        const std::scoped_lock lock (mutex);
+        return std::exchange (results, {});
+    }
+
+private:
+    void run() override
+    {
+        while (! threadShouldExit())
+        {
+            std::optional<Job> job;
+            {
+                const std::scoped_lock lock (mutex);
+                if (! jobs.empty())
+                {
+                    job.emplace (std::move (jobs.front()));
+                    jobs.pop_front();
+                }
+            }
+
+            if (! job)
+            {
+                wait (-1);   // submit() and stopThread() both notify; a notify before the wait is kept
+                continue;
+            }
+
+            if (job->res != analyzer.resolution())
+                analyzer.prepare (job->res);
+
+            Result r { job->gen, job->block, std::vector<std::uint8_t> (kBlockBytes) };
+            for (int c = 0; c < kColumnsPerBlock; ++c)
+            {
+                if (threadShouldExit())
+                    return;
+                analyzer.analyseColumn (job->audio.data() + (std::size_t) (c * kHopSamples),
+                                        r.levels.data() + (std::size_t) c * kNumRows);
+            }
+
+            const std::scoped_lock lock (mutex);
+            results.push_back (std::move (r));
+        }
+    }
+
+    std::mutex          mutex;
+    std::deque<Job>     jobs;
+    std::vector<Result> results;
+    Analyzer            analyzer;
+};
+
 // ─── Cache ───────────────────────────────────────────────────────────────────
+
+Cache::Cache (Threading t) : threading (t) {}
+
+// Out of line because Worker is incomplete in the header. The worker stops in its own
+// destructor, before any member it might touch — it touches none — goes away.
+Cache::~Cache() = default;
 
 bool Cache::attach (const ReaperApi& api, void* track)
 {
@@ -97,11 +199,16 @@ void Cache::detach()
     blocks.clear();
     blocks.shrink_to_fit();
     ready.clear();
-    numReady     = 0;
-    pendingBlock = -1;
-    stale        = false;
+    numReady = 0;
+    stale    = false;
     ++ver;
     ++layoutVer;
+
+    // Switched off: the thread goes too, and with it anything queued. Joining waits for the
+    // block in progress at most, and the next build starts a fresh one.
+    worker.reset();
+    inFlight = 0;
+    ++jobGen;
 }
 
 void Cache::rebaseline()
@@ -169,17 +276,24 @@ void Cache::clearBlocks()
 {
     // The blocks about to be built describe the audio as it is now.
     rebaseline();
+    abandonQueuedWork();
 
     // Reassigned rather than zeroed: a cleared block must give its memory back, since a
     // rebuild may not need it again (the span can shrink with the same edit). Whatever was
     // stale goes with it.
     blocks.assign ((std::size_t) totalBlocks(), {});
-    ready.assign  ((std::size_t) totalBlocks(), 0);
-    numReady     = 0;
-    pendingBlock = -1;
-    stale        = false;
+    ready.assign  ((std::size_t) totalBlocks(), kPending);
+    numReady = 0;
+    stale    = false;
     ++ver;
     ++layoutVer;
+}
+
+void Cache::abandonQueuedWork()
+{
+    ++jobGen;
+    if (worker != nullptr)
+        inFlight -= worker->dropQueued();
 }
 
 bool Cache::validate (double explicitEndSec)
@@ -238,30 +352,32 @@ bool Cache::updateSpan (double explicitEndSec)
     if (want.first == span.first && want.last == span.last)
         return false;
 
-    // Keep every analysed block still inside the new span. Only the block in progress is
-    // dropped, to be restarted if it is still wanted: carrying it across would need its
-    // index remapped for a case (the span moving mid-block) that is both rare and cheap.
+    // Keep every analysed block still inside the new span. Blocks queued or being analysed
+    // are dropped, to be queued again if still wanted: carrying them across would mean
+    // remapping results already on their way, for a case (an [end] marker moved mid-build)
+    // that is both rare and cheap.
+    abandonQueuedWork();
+
     std::vector<std::vector<std::uint8_t>> newBlocks ((std::size_t) (want.empty() ? 0 : want.last - want.first + 1));
-    std::vector<std::uint8_t>              newReady  (newBlocks.size(), 0);
+    std::vector<std::uint8_t>              newReady  (newBlocks.size(), kPending);
     int                                    kept = 0;
 
     for (int k = std::max (span.first, want.first); k <= std::min (span.last, want.last); ++k)
     {
         const std::size_t from = (std::size_t) (k - span.first);
         const std::size_t to   = (std::size_t) (k - want.first);
-        if (ready[from] != 0)
+        if (ready[from] == kReady)
         {
             newBlocks[to] = std::move (blocks[from]);
-            newReady[to]  = 1;
+            newReady[to]  = kReady;
             ++kept;
         }
     }
 
-    span         = want;
-    blocks       = std::move (newBlocks);
-    ready        = std::move (newReady);
-    numReady     = kept;
-    pendingBlock = -1;
+    span     = want;
+    blocks   = std::move (newBlocks);
+    ready    = std::move (newReady);
+    numReady = kept;
     ++ver;
     ++layoutVer;
     return true;
@@ -276,62 +392,100 @@ void Cache::setResolution (Resolution r)
     clearBlocks();
 }
 
-void Cache::startBlock (int k)
+void Cache::submitBlock (int k)
 {
     const std::size_t i = (std::size_t) (k - span.first);
-    blocks[i].resize (kBlockBytes);
 
     // Read once per block, at the block's start rather than per column: one accessor call
     // per ~1.25 s of audio instead of 200. A range with no audio (before the first item, a
     // gap between items) reads as silence and analyses to the floor, which draws as the
     // plain highway background — exactly what a gap should look like.
-    input.resize ((std::size_t) analyzer.blockInputLength());
+    std::vector<float> audio ((std::size_t) analyzer.blockInputLength());
     reader.readMono (analyzer.blockInputStart (k), kReadRate,
-                     analyzer.blockInputLength(), input.data());
+                     analyzer.blockInputLength(), audio.data());
 
-    pendingBlock  = k;
-    pendingColumn = 0;
+    if (threading == Threading::Background && startWorker())
+    {
+        ready[i] = kQueued;
+        ++inFlight;
+        worker->submit ({ jobGen, k, analyzer.resolution(), std::move (audio) });
+        return;
+    }
+
+    blocks[i].resize (kBlockBytes);
+    analyzer.analyseBlock (audio.data(), blocks[i].data());
+    ready[i] = kReady;
+    ++numReady;
+    ++ver;
 }
 
-int Cache::build (BlockRange visible, double playheadSec, double budgetSec, int maxColumns)
+bool Cache::startWorker()
 {
+    if (worker == nullptr)
+        worker = std::make_unique<Worker>();
+
+    if (worker->isThreadRunning() || worker->startThread (juce::Thread::Priority::low))
+        return true;
+
+    // No thread to be had: analyse here instead, slower for REAPER but never missing.
+    worker.reset();
+    return false;
+}
+
+void Cache::collectResults()
+{
+    if (worker == nullptr)
+        return;
+
+    for (auto& r : worker->takeResults())
+    {
+        --inFlight;
+
+        // Queued under an older generation (a clear, span move or Resolution change since),
+        // or for a block no longer in the song: it describes something nobody wants.
+        if (r.gen != jobGen || ! span.contains (r.block))
+            continue;
+
+        const std::size_t i = (std::size_t) (r.block - span.first);
+        if (ready[i] != kQueued)
+            continue;
+
+        blocks[i] = std::move (r.levels);
+        ready[i]  = kReady;
+        ++numReady;
+        ++ver;
+    }
+}
+
+int Cache::build (BlockRange visible, double playheadSec, double budgetSec, int maxBlocks)
+{
+    // First, so a block finished in the background shows on the frame after it is done,
+    // stale or not: it was read before the edit was noticed, like the rest of the heatmap.
+    collectResults();
+
     if (! reader.isOpen() || span.empty() || stale)
         return 0;
 
     const double      ticksPerSec = (double) juce::Time::getHighResolutionTicksPerSecond();
     const juce::int64 deadline    = juce::Time::getHighResolutionTicks()
                                         + (juce::int64) (budgetSec * ticksPerSec);
-    int done = 0;
+    int started = 0;
 
-    while (done < maxColumns)
+    // At least one block per call when there is room, so a starved frame still progresses.
+    while (started < maxBlocks && inFlight < kMaxInFlight)
     {
-        if (pendingBlock < 0)
-        {
-            const int k = nextBlockToBuild (span, visible, playheadSec, ready);
-            if (k < 0)
-                break;
-            startBlock (k);
-        }
+        const int k = nextBlockToBuild (span, visible, playheadSec, ready);   // skips queued
+        if (k < 0)
+            break;
 
-        const std::size_t i = (std::size_t) (pendingBlock - span.first);
-        analyzer.analyseColumn (input.data() + (std::size_t) (pendingColumn * kHopSamples),
-                                blocks[i].data() + (std::size_t) pendingColumn * kNumRows);
-        ++pendingColumn;
-        ++done;
-
-        if (pendingColumn == kColumnsPerBlock)
-        {
-            ready[i] = 1;
-            ++numReady;
-            pendingBlock = -1;
-            ++ver;
-        }
+        submitBlock (k);
+        ++started;
 
         if (juce::Time::getHighResolutionTicks() >= deadline)
             break;
     }
 
-    return done;
+    return started;
 }
 
 int Cache::percentReady() const noexcept
@@ -346,7 +500,7 @@ const std::uint8_t* Cache::block (int k) const noexcept
         return nullptr;
 
     const std::size_t i = (std::size_t) (k - span.first);
-    return ready[i] != 0 ? blocks[i].data() : nullptr;
+    return ready[i] == kReady ? blocks[i].data() : nullptr;
 }
 
 } // namespace rbspec

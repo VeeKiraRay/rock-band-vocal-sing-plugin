@@ -5,6 +5,7 @@
 #include <climits>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -14,8 +15,9 @@
 // Spectrogram.h.
 //
 // Not JUCE-free (juce::dsp::FFT does the transform) but editor-free, so all of it is tested
-// with synthesized audio and the fake REAPER API. Message thread only, like every other
-// REAPER API use in this project.
+// with synthesized audio and the fake REAPER API. The Cache is message thread only, like
+// every other REAPER API use in this project; its transforms run on a worker thread of its
+// own, which never touches the API (see Cache::build).
 
 namespace rbspec
 {
@@ -45,6 +47,10 @@ public:
     // time; writes kNumRows quantised levels to rowsOut.
     void analyseColumn (const float* windowStart, std::uint8_t* rowsOut);
 
+    // A whole block: input holds blockInputLength() samples, levelsOut receives
+    // kColumnsPerBlock columns of kNumRows, column-major.
+    void analyseBlock (const float* input, std::uint8_t* levelsOut);
+
 private:
     juce::dsp::FFT          fft { kFftOrder };
     std::vector<float>      hann;
@@ -65,11 +71,23 @@ private:
 class Cache
 {
 public:
-    Cache() = default;
+    // Where the transforms run. Background is the plugin's: a worker thread, so a build does
+    // not take REAPER's UI thread from it. Inline analyses each block where it is read, which
+    // makes a build synchronous and deterministic — what the unit tests drive — and is also
+    // the fallback if the worker thread will not start.
+    enum class Threading { Background, Inline };
+
+    explicit Cache (Threading t = Threading::Background);
+    ~Cache();
     Cache (const Cache&) = delete;
     Cache& operator= (const Cache&) = delete;
 
     static constexpr std::size_t kBlockBytes = (std::size_t) kColumnsPerBlock * kNumRows;
+
+    // Most blocks queued for or being analysed by the worker at once: enough to keep it busy
+    // between frames, few enough that a seek into unbuilt audio waits behind at most this
+    // many off-screen blocks (~7 ms each in Release).
+    static constexpr int kMaxInFlight = 3;
 
     // Longest span analysed, from the first audio on the track. A stray clip far down the
     // timeline would otherwise make the cache chase it: 30 minutes is ~72 MB of blocks,
@@ -124,16 +142,24 @@ public:
     void       setResolution (Resolution r);
     Resolution resolution() const noexcept { return analyzer.resolution(); }
 
-    // Analyses columns until budgetSec of wall time is spent or maxColumns are done, and
-    // returns how many it did; none while stale. Column-granular on purpose: one block is
-    // ~200 transforms, far more than a frame's budget, so a block is carried across calls.
-    // The block in progress is always finished before the next is chosen; nextBlockToBuild
-    // picks that one, on-screen first.
-    int build (BlockRange visible, double playheadSec, double budgetSec, int maxColumns = INT_MAX);
+    // Once per frame. First installs every block the worker has finished; then, while the
+    // worker has room (kMaxInFlight), reads the audio for the next block nextBlockToBuild picks
+    // — on screen first — and queues it, until budgetSec of wall time is spent or maxBlocks
+    // are started. Returns how many were started; none while stale, though blocks already in
+    // flight are still installed.
+    //
+    // Only the reads happen here, because the REAPER API is message-thread only; the
+    // transforms run on the worker (~1.6 s of a 4-minute song's ~2.3 s build: the transforms
+    // benchmarked, the reads inferred from the in-REAPER timings). Doing both here inside a
+    // per-frame budget stalled REAPER for the length of a build — 15 ms of every frame is most
+    // of the frame, whatever the renderer — so the budget now bounds accessor reads alone.
+    // Inline does both here, a whole block at a time.
+    int build (BlockRange visible, double playheadSec, double budgetSec, int maxBlocks = INT_MAX);
 
     BlockRange song()        const noexcept { return span; }
     int        totalBlocks() const noexcept { return span.empty() ? 0 : span.last - span.first + 1; }
     int        readyBlocks() const noexcept { return numReady; }
+    int        blocksInFlight() const noexcept { return inFlight; }
     bool       complete()    const noexcept { return numReady == totalBlocks(); }
     int        percentReady() const noexcept;
 
@@ -151,9 +177,22 @@ public:
     std::uint32_t layoutVersion() const noexcept { return layoutVer; }
 
 private:
+    // One block's audio on its way to the worker, and its levels on the way back. gen is the
+    // jobGen it was queued under: a clear, span move or Resolution change since makes the
+    // result describe something no longer wanted, and it is dropped on arrival.
+    struct Job    { std::uint32_t gen; int block; Resolution res; std::vector<float> audio; };
+    struct Result { std::uint32_t gen; int block; std::vector<std::uint8_t> levels; };
+    class Worker;
+
+    // Per-block state in `ready`.
+    static constexpr std::uint8_t kPending = 0, kReady = 1, kQueued = 2;
+
     void clearBlocks();
     bool updateSpan (double explicitEndSec);
-    void startBlock (int k);
+    void submitBlock (int k);      // read its audio, then queue it (or analyse it, Inline)
+    void collectResults();         // install what the worker has finished
+    void abandonQueuedWork();      // a new generation: what is queued or running is unwanted
+    bool startWorker();
 
     // The audio the next blocks will be built from becomes the reference: the accessor is
     // brought up to date and the fingerprint retaken. Every clear goes through here.
@@ -176,15 +215,16 @@ private:
 
     BlockRange                             span;
     std::vector<std::vector<std::uint8_t>> blocks;   // indexed from span.first
-    std::vector<std::uint8_t>              ready;    // ditto; non-zero = analysed
+    std::vector<std::uint8_t>              ready;    // ditto; kPending / kReady / kQueued
     int                                    numReady { 0 };
     std::uint32_t                          ver       { 0 };
     std::uint32_t                          layoutVer { 0 };
     bool                                   stale     { false };
 
-    int                pendingBlock  { -1 };   // block in progress, or -1
-    int                pendingColumn { 0 };    // next column of it
-    std::vector<float> input;                  // its audio, read once when it starts
+    const Threading         threading;
+    std::unique_ptr<Worker> worker;          // started on the first job, stopped by detach
+    std::uint32_t           jobGen   { 0 };
+    int                     inFlight { 0 };  // queued or running, not yet collected
 };
 
 } // namespace rbspec

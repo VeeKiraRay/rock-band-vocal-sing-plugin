@@ -5,6 +5,7 @@
 #include <cstring>
 #include <functional>
 #include <string>
+#include <thread>
 #include <utility>
 
 // rbspec::Analyzer and rbspec::Cache — the spectrogram overlay's analysis side.
@@ -247,9 +248,6 @@ namespace
 
     int trackA = 0, trackB = 0;
 
-    // One block is kColumnsPerBlock columns, so this many builds exactly n blocks.
-    constexpr int blocks (int n) { return n * kColumnsPerBlock; }
-
     constexpr double kNoBudgetLimit = 60.0;
 
     const std::uint8_t* column (const Cache& c, int block, int col)
@@ -271,7 +269,7 @@ TEST_CASE ("spectrogram cache: the span follows the track's audio", "[spectrogra
     SECTION ("accessor bounds")
     {
         fake::reset (1.5, 9.0);
-        Cache c;
+        Cache c { Cache::Threading::Inline };
         REQUIRE (c.attach (api, &trackA));
         REQUIRE (c.validate (-1.0));
         REQUIRE (c.song().first == 1);
@@ -284,7 +282,7 @@ TEST_CASE ("spectrogram cache: the span follows the track's audio", "[spectrogra
     SECTION ("an explicit [end] marker clamps it")
     {
         fake::reset (0.0, 200.0);
-        Cache c;
+        Cache c { Cache::Threading::Inline };
         c.attach (api, &trackA);
         c.validate (120.0);
         REQUIRE (c.song().last == 119);
@@ -293,7 +291,7 @@ TEST_CASE ("spectrogram cache: the span follows the track's audio", "[spectrogra
     SECTION ("a stray clip far down the timeline is capped")
     {
         fake::reset (2.0, 4000.0);
-        Cache c;
+        Cache c { Cache::Threading::Inline };
         c.attach (api, &trackA);
         c.validate (-1.0);
         REQUIRE (c.song().first == 2);
@@ -303,7 +301,7 @@ TEST_CASE ("spectrogram cache: the span follows the track's audio", "[spectrogra
     SECTION ("no audio, no span, nothing to do")
     {
         fake::reset (0.0, 0.0);
-        Cache c;
+        Cache c { Cache::Threading::Inline };
         c.attach (api, &trackA);
         c.validate (-1.0);
         REQUIRE (c.totalBlocks() == 0);
@@ -313,7 +311,7 @@ TEST_CASE ("spectrogram cache: the span follows the track's audio", "[spectrogra
 
     SECTION ("not attached: nothing to validate or build")
     {
-        Cache c;
+        Cache c { Cache::Threading::Inline };
         REQUIRE_FALSE (c.validate (-1.0));
         REQUIRE (c.build ({}, 0.0, kNoBudgetLimit) == 0);
         REQUIRE_FALSE (c.attach (ReaperApi{}, &trackA));    // no accessor API
@@ -326,11 +324,11 @@ TEST_CASE ("spectrogram cache: builds the whole song, one read per block",
 {
     fake::reset (0.0, 5.0);
     const ReaperApi api = fakeApi();
-    Cache c;
+    Cache c { Cache::Threading::Inline };
     c.attach (api, &trackA);
     c.validate (-1.0);
 
-    REQUIRE (c.build ({ 0, 1 }, 0.5, kNoBudgetLimit) == blocks (5));
+    REQUIRE (c.build ({ 0, 1 }, 0.5, kNoBudgetLimit) == 5);
     REQUIRE (c.complete());
     REQUIRE (c.percentReady() == 100);
     REQUIRE (fake::readCount == 5);
@@ -360,7 +358,7 @@ TEST_CASE ("spectrogram cache: block reads are centred on their columns",
     fake::audio = [] (double t) { return (t >= 2.0 && t < 2.5) ? 0.5 * std::sin (kTwoPi * 220.0 * t) : 0.0; };
 
     const ReaperApi api = fakeApi();
-    Cache c;
+    Cache c { Cache::Threading::Inline };
     c.setResolution (Resolution::NoteTiming);    // 512 samples: half a window is 32 ms
     c.attach (api, &trackA);
     c.validate (-1.0);
@@ -385,45 +383,37 @@ TEST_CASE ("spectrogram cache: block reads are centred on their columns",
             REQUIRE (allFloor (column (c, 1, col)));
 }
 
-TEST_CASE ("spectrogram cache: on-screen first, column by column", "[spectrogram][cache]")
+TEST_CASE ("spectrogram cache: on-screen first, a block at a time", "[spectrogram][cache]")
 {
     fake::reset (0.0, 10.0);
     const ReaperApi api = fakeApi();
-    Cache c;
+    Cache c { Cache::Threading::Inline };
     c.attach (api, &trackA);
     c.validate (-1.0);
 
     SECTION ("the playhead's block comes first")
     {
-        REQUIRE (c.build ({ 3, 6 }, 4.5, kNoBudgetLimit, blocks (1)) == blocks (1));
+        REQUIRE (c.build ({ 3, 6 }, 4.5, kNoBudgetLimit, 1) == 1);
         REQUIRE (c.readyBlocks() == 1);
         REQUIRE (c.block (4) != nullptr);
     }
 
-    SECTION ("a block is carried across calls, and finished before the next is chosen")
+    SECTION ("maxBlocks bounds the work per call, one read per block")
     {
         const auto v0 = c.version();
-        c.build ({ 1, 3 }, 2.5, kNoBudgetLimit, 50);
-        REQUIRE (c.readyBlocks() == 0);           // a part-built block is not shown
-        REQUIRE (c.block (2) == nullptr);
-        REQUIRE (c.version() == v0);              // nothing for a reader to notice yet
-
-        // The playhead jumps to block 7 meanwhile; block 2 is finished first, in one read.
-        c.build ({ 6, 8 }, 7.5, kNoBudgetLimit, kColumnsPerBlock - 50);
-        REQUIRE (c.readyBlocks() == 1);
-        REQUIRE (c.block (2) != nullptr);
-        REQUIRE (c.block (7) == nullptr);
-        REQUIRE (fake::readCount == 1);
+        REQUIRE (c.build ({ 1, 3 }, 2.5, kNoBudgetLimit, 2) == 2);
+        REQUIRE (c.readyBlocks() == 2);
+        REQUIRE (c.block (2) != nullptr);        // the playhead's
+        REQUIRE (c.block (3) != nullptr);        // then ahead before behind
+        REQUIRE (c.block (1) == nullptr);
+        REQUIRE (fake::readCount == 2);
         REQUIRE (c.version() != v0);
-
-        c.build ({ 6, 8 }, 7.5, kNoBudgetLimit, blocks (1));
-        REQUIRE (c.block (7) != nullptr);
     }
 
     SECTION ("a zero budget still makes progress")
     {
-        // One column per call at worst, so a starved frame never stalls the build forever.
-        REQUIRE (c.build ({ 0, 2 }, 0.0, 0.0) >= 1);
+        // One block per call at worst, so a starved frame never stalls the build forever.
+        REQUIRE (c.build ({ 0, 2 }, 0.0, 0.0) == 1);
     }
 }
 
@@ -431,7 +421,7 @@ TEST_CASE ("spectrogram cache: invalidation", "[spectrogram][cache]")
 {
     fake::reset (0.0, 6.0);
     const ReaperApi api = fakeApi();
-    Cache c;
+    Cache c { Cache::Threading::Inline };
     c.attach (api, &trackA);
     c.validate (-1.0);
     c.build ({}, 0.0, kNoBudgetLimit);
@@ -484,12 +474,12 @@ TEST_CASE ("spectrogram cache: invalidation", "[spectrogram][cache]")
 
     SECTION ("the layout version moves only when blocks can go away")
     {
-        Cache fresh;
+        Cache fresh { Cache::Threading::Inline };
         fresh.attach (api, &trackA);
         fresh.validate (-1.0);
         auto layout = fresh.layoutVersion();
 
-        fresh.build ({}, 0.0, kNoBudgetLimit, blocks (1));   // a block completing
+        fresh.build ({}, 0.0, kNoBudgetLimit, 1);   // a block completing
         REQUIRE (fresh.readyBlocks() == 1);
         REQUIRE (fresh.layoutVersion() == layout);
 
@@ -576,7 +566,7 @@ TEST_CASE ("spectrogram cache: invalidation", "[spectrogram][cache]")
 
     SECTION ("another track with nothing built simply starts over")
     {
-        Cache fresh;
+        Cache fresh { Cache::Threading::Inline };
         fresh.attach (api, &trackA);
         fresh.validate (-1.0);
 
@@ -606,7 +596,7 @@ TEST_CASE ("spectrogram cache: only an audio change marks it stale", "[spectrogr
 {
     fake::reset (0.0, 6.0);
     const ReaperApi api = fakeApiWithChunks();
-    Cache c;
+    Cache c { Cache::Threading::Inline };
     c.attach (api, &trackA);
     c.validate (-1.0);
     c.build ({}, 0.0, kNoBudgetLimit);
@@ -677,7 +667,7 @@ TEST_CASE ("spectrogram cache: a chunk too big for the first buffer is read whol
     fake::chunk = "<ITEM\r\n" + filler + "  POSITION 0\r\n>\r\n";
 
     const ReaperApi api = fakeApiWithChunks();
-    Cache c;
+    Cache c { Cache::Threading::Inline };
     c.attach (api, &trackA);
     c.validate (-1.0);
     REQUIRE_FALSE (c.isStale());
@@ -694,13 +684,134 @@ TEST_CASE ("spectrogram cache: a gap between items reads as the floor",
     fake::audio = [] (double t) { return (t >= 2.0 && t < 4.0) ? 0.0 : 0.5 * std::sin (kTwoPi * 220.0 * t); };
 
     const ReaperApi api = fakeApi();
-    Cache c;
+    Cache c { Cache::Threading::Inline };
     c.attach (api, &trackA);
     c.validate (-1.0);
     c.build ({}, 0.0, kNoBudgetLimit);
 
     REQUIRE (allFloor (column (c, 3, 0)));                       // 3.0 s, mid-gap
     REQUIRE_FALSE (allFloor (column (c, 4, 100)));               // 4.5 s, back in audio
+}
+
+// ─── The background worker ───────────────────────────────────────────────────
+// Everything above runs Inline, so it is synchronous and exact. The worker must change where
+// the transforms run and nothing else, and must never let a block from before a clear in.
+
+namespace
+{
+    // Drives a background cache the way the editor's frame loop does, until it is complete
+    // or a generous timeout passes (Debug transforms are ~115 ms a block).
+    bool pumpUntilComplete (Cache& c, double playheadSec = 0.0)
+    {
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds (60);
+        while (! c.complete() && std::chrono::steady_clock::now() < until)
+        {
+            c.build ({}, playheadSec, kNoBudgetLimit);
+            std::this_thread::sleep_for (std::chrono::milliseconds (2));
+        }
+        return c.complete();
+    }
+
+    bool sameBlock (const Cache& a, const Cache& b, int k)
+    {
+        const auto* x = a.block (k);
+        const auto* y = b.block (k);
+        return x != nullptr && y != nullptr && std::equal (x, x + Cache::kBlockBytes, y);
+    }
+}
+
+TEST_CASE ("spectrogram cache: the background worker matches the inline build bit for bit",
+           "[spectrogram][cache][worker]")
+{
+    fake::reset (0.0, 4.0);
+    const ReaperApi api = fakeApi();
+
+    Cache inl { Cache::Threading::Inline };
+    inl.attach (api, &trackA);
+    inl.validate (-1.0);
+    inl.build ({}, 0.0, kNoBudgetLimit);
+    REQUIRE (inl.complete());
+
+    Cache bg;   // the plugin's default
+    bg.attach (api, &trackA);
+    bg.validate (-1.0);
+    REQUIRE (pumpUntilComplete (bg));
+    REQUIRE (bg.blocksInFlight() == 0);
+
+    for (int k = 0; k < 4; ++k)
+    {
+        INFO ("block " << k);
+        REQUIRE (sameBlock (inl, bg, k));
+    }
+}
+
+TEST_CASE ("spectrogram cache: the worker queue", "[spectrogram][cache][worker]")
+{
+    fake::reset (0.0, 10.0);
+    const ReaperApi api = fakeApi();
+    Cache bg;
+    bg.attach (api, &trackA);
+    bg.validate (-1.0);
+
+    SECTION ("at most kMaxInFlight blocks are read ahead of the worker")
+    {
+        REQUIRE (bg.build ({}, 0.0, kNoBudgetLimit) == Cache::kMaxInFlight);
+        REQUIRE (bg.blocksInFlight() == Cache::kMaxInFlight);
+        REQUIRE (fake::readCount == Cache::kMaxInFlight);
+        REQUIRE (bg.readyBlocks() == 0);          // nothing is shown before it is collected
+        REQUIRE (bg.block (0) == nullptr);
+    }
+
+    SECTION ("a clear with blocks in flight lets none of them in")
+    {
+        // Queued at Balanced, then the preset changes: every block must come out at the new
+        // preset, as an inline build at that preset makes it.
+        bg.build ({}, 0.0, kNoBudgetLimit);
+        bg.setResolution (Resolution::PitchHarmonies);
+        REQUIRE (pumpUntilComplete (bg));
+
+        Cache inl { Cache::Threading::Inline };
+        inl.setResolution (Resolution::PitchHarmonies);
+        inl.attach (api, &trackA);
+        inl.validate (-1.0);
+        inl.build ({}, 0.0, kNoBudgetLimit);
+
+        for (int k = 0; k < 10; ++k)
+        {
+            INFO ("block " << k);
+            REQUIRE (sameBlock (inl, bg, k));
+        }
+    }
+
+    SECTION ("switching off mid-build stops cleanly, and switching on again builds")
+    {
+        bg.build ({}, 0.0, kNoBudgetLimit);
+        bg.detach();
+        REQUIRE (bg.blocksInFlight() == 0);
+        REQUIRE (bg.totalBlocks() == 0);
+
+        bg.attach (api, &trackA);
+        bg.validate (-1.0);
+        REQUIRE (pumpUntilComplete (bg));
+    }
+
+    SECTION ("going stale stops new reads, but blocks already in flight still land")
+    {
+        bg.build ({}, 0.0, kNoBudgetLimit);
+        const int reads = fake::readCount;
+        fake::stateChanged = true;                // the fallback path: no chunks in fakeApi()
+        bg.validate (-1.0);
+        REQUIRE (bg.isStale());
+
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds (60);
+        while (bg.blocksInFlight() > 0 && std::chrono::steady_clock::now() < until)
+        {
+            REQUIRE (bg.build ({}, 0.0, kNoBudgetLimit) == 0);
+            std::this_thread::sleep_for (std::chrono::milliseconds (2));
+        }
+        REQUIRE (bg.readyBlocks() == Cache::kMaxInFlight);
+        REQUIRE (fake::readCount == reads);
+    }
 }
 
 // Hidden: run with "[.bench]" on a Release build. The FFT dominates the build, so this is

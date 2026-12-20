@@ -204,14 +204,16 @@ private:
     // .spectrogram) so closing the FX window keeps them; the editor only drives the build.
     // Poll rate: follow the plugin's own track and notice media edits.
     void updateSpectrogramSource();
-    // Frame rate: analyse on-screen blocks first, then the rest of the song, within a
-    // wall-clock budget per frame — the sweep's pattern, but this also runs during
-    // playback, so it gets a much smaller slice while playing. A whole song is an estimated
-    // few seconds of work on a desktop and must never be one blocking job.
+    // Frame rate: install the blocks the cache's worker finished and read the audio for the
+    // next ones, on-screen first. Only the reads run here (the REAPER API is message-thread
+    // only); the transforms run on the worker, so these budgets bound accessor reads alone.
+    // They were once 15 ms stopped / 4 ms playing for reads *and* transforms, and REAPER's own
+    // UI stalled for the length of a build. REAPER priority caps it at one read per frame,
+    // since that switch means "yield the shared UI thread".
     void advanceSpectrogram();
 
-    static constexpr double kSpecBudgetPlayingSec = 0.004;
-    static constexpr double kSpecBudgetStoppedSec = 0.015;
+    static constexpr double kSpecReadBudgetPlayingSec = 0.002;
+    static constexpr double kSpecReadBudgetStoppedSec = 0.004;
 
     // One answer to "what is the heatmap doing", shared by the popup, the highway note, the
     // progress bar, the message bar and the badge, so they cannot disagree.

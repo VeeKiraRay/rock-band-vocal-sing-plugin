@@ -83,6 +83,18 @@ private:
     enum class NoteMarkings { Off, Lyric, Pitch, Both };
     NoteMarkings noteMarkings { NoteMarkings::Both };
 
+    // Note names down the highway's left edge: the axis ends (the original), or every lane
+    // that fits (rbhighway::laneLabels thins them on a tall range). laneLabelScratch is
+    // reused every paint so drawing the labels allocates nothing.
+    enum class PitchLabels { Ends, EveryLane };
+    PitchLabels      pitchLabels { PitchLabels::Ends };
+    std::vector<int> laneLabelScratch;
+
+    // Settings -> Lane shading: Off, Piano keys or Every other lane (rbhighway::isShadedLane),
+    // on a dark green background. A band behind the notes on the plain highway; on the heat,
+    // the silence colour of those lanes' rows, so it never tints a heat line.
+    rbhighway::LaneShading laneShading { rbhighway::LaneShading::Off };
+
     RBVocalSingAudioProcessor& audioProcessor;
 
     // ── Always-visible controls ───────────────────────────────────────────────
@@ -267,12 +279,17 @@ private:
     rbspec::Tuning  specTuning;
     bool            specLutDirty { true };
     std::array<juce::PixelRGB, 256> specLut {};
+    std::array<juce::PixelRGB, 256> specLutShade {};   // specLut fading from kLaneShadeColour
 
     static constexpr std::int64_t kNoColumn = std::numeric_limits<std::int64_t>::min();
     juce::Image                     specImage;
     std::vector<std::int64_t>       specSlotKpx;      // column held by each ring slot
     std::vector<std::uint8_t>       specSlotDone;     // ...drawn with every block it needs
     std::vector<rbspec::SampleRule> specRowMap;       // pitch row -> pixel row
+    std::vector<int>                specRowLane;      // the lane each pixel row lies in
+    std::vector<std::uint8_t>       specRowShade;     // ...and whether laneShading shades it
+    rbhighway::LaneShading          specShadeDrawn { rbhighway::LaneShading::Off };   // the ring's
+    bool                            specShadeDirty { true };    // specRowLane changed under the flags
     std::vector<std::uint8_t>       specColScratch;   // one column's levels, max over its span
     // What the ring was drawn for. Any change redraws every column.
     float         specMapLo { 0.0f }, specMapHi { -1.0f };
@@ -593,6 +610,9 @@ private:
     // -1 = not yet measured.
     std::array<float, 128> hwPitchMarkWidths {};
     float                  hwPitchMarkWidthsFontH { -1.0f };
+    // The pitch labels' twin: bare note names, for the backing behind each axis label.
+    std::array<float, 128> hwNoteNameWidths {};
+    float                  hwNoteNameWidthsFontH { -1.0f };
 
     // Note-marking scratch for the collect → place → draw passes over the visible notes,
     // members for the same reason pillScratch is: capacity persists, so paint allocates

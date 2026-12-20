@@ -277,6 +277,8 @@ void RBVocalSingAudioProcessor::getStateInformation (juce::MemoryBlock& destData
     state.setProperty ("lyricScale",     (double) savedLyricScale.load(), nullptr);
     state.setProperty ("squashGuard",    savedSquashGuard.load(),      nullptr);
     state.setProperty ("noteMarkings",   savedNoteMarkings.load(),     nullptr);
+    state.setProperty ("pitchLabels",    savedPitchLabels.load(),      nullptr);
+    state.setProperty ("laneShading",    savedLaneShading.load(),      nullptr);
     state.setProperty ("lyricMode",      savedLyricMode.load(),        nullptr);
     state.setProperty ("stemMode",      savedStemMode.load(),         nullptr);
     state.setProperty ("specRes",        savedSpecResolution.load(),   nullptr);
@@ -344,6 +346,8 @@ void RBVocalSingAudioProcessor::setStateInformation (const void* data, int size)
     savedLyricScale      = (float)(double) state.getProperty ("lyricScale",     1.0);
     savedSquashGuard     =        (int)    state.getProperty ("squashGuard",    0);
     savedNoteMarkings    =        (int)    state.getProperty ("noteMarkings",   3);
+    savedPitchLabels     =        (int)    state.getProperty ("pitchLabels",    0);
+    savedLaneShading     =        (int)    state.getProperty ("laneShading",    0);
     savedLyricMode       =        (int)    state.getProperty ("lyricMode",      0);
     savedStemMode        =        (bool)   state.getProperty ("stemMode",      false);
 

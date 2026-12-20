@@ -1,5 +1,7 @@
 #include "HighwayRange.h"
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
+#include <vector>
 
 // rbhighway::visibleRange — the highway's pitch axis rules. Pure, so these run without
 // an editor or a Graphics context. Background: the 2026-08 chart review.
@@ -138,4 +140,101 @@ TEST_CASE ("highway range: widening never escapes the band", "[highway]")
                 const bool band = r.lo == (float) kVocalLow && r.hi == (float) kVocalHigh;
                 REQUIRE ((fits || band));
             }
+}
+
+// ─── Lane labels - Settings > Pitch labels > Every lane ──────────────────────
+
+namespace
+{
+    std::vector<int> labelsFor (int lo, int hi, float laneH)
+    {
+        std::vector<int> out;
+        rbhighway::laneLabels (lo, hi, laneH, 12.0f, out);
+        return out;
+    }
+}
+
+TEST_CASE ("highway labels: the step is the smallest that fits", "[highway]")
+{
+    using rbhighway::labelStep;
+    REQUIRE (labelStep (20.0f, 12.0f) == 1);
+    REQUIRE (labelStep (8.0f,  12.0f) == 2);
+    REQUIRE (labelStep (5.0f,  12.0f) == 3);
+    REQUIRE (labelStep (3.5f,  12.0f) == 4);
+    REQUIRE (labelStep (2.5f,  12.0f) == 6);
+    REQUIRE (labelStep (1.1f,  12.0f) == 12);
+    REQUIRE (labelStep (0.5f,  12.0f) == 12);   // nothing fits: the coarsest still draws
+}
+
+TEST_CASE ("highway labels: every lane when they fit, counted from C when they do not",
+           "[highway]")
+{
+    REQUIRE (labelsFor (48, 60, 20.0f).size() == 13);
+
+    // Every 2nd lane from C (48): C D E F# G# A# C, the ends already among them.
+    REQUIRE (labelsFor (48, 60, 8.0f) == std::vector<int> { 48, 50, 52, 54, 56, 58, 60 });
+
+    // Every 3rd from C: an end one or two lanes from a label (8-10 px) is left off.
+    REQUIRE (labelsFor (49, 61, 5.0f) == std::vector<int> { 51, 54, 57, 60 });
+
+    // Every 6th: C and F#. The low end is five lanes (12.5 px) from F#, so it fits and is
+    // labelled as Ends only would label it.
+    REQUIRE (labelsFor (37, 60, 2.5f) == std::vector<int> { 37, 42, 48, 54, 60 });
+}
+
+TEST_CASE ("highway labels: never closer than a label, and the C's always shown", "[highway]")
+{
+    for (const float laneH : { 1.0f, 1.5f, 2.0f, 3.0f, 4.5f, 7.0f, 9.0f, 13.0f, 20.0f })
+        for (int lo = kVocalLow; lo <= 72; lo += 5)
+            for (int hi = lo + 12; hi <= kVocalHigh; hi += 7)
+            {
+                INFO ("lanes " << lo << ".." << hi << " at " << laneH << " px");
+                const auto labels = labelsFor (lo, hi, laneH);
+                REQUIRE_FALSE (labels.empty());
+
+                for (std::size_t i = 0; i < labels.size(); ++i)
+                {
+                    REQUIRE (labels[i] >= lo);
+                    REQUIRE (labels[i] <= hi);
+                    if (i > 0)
+                        REQUIRE ((float) (labels[i] - labels[i - 1]) * laneH >= 12.0f);
+                }
+
+                for (int p = lo; p <= hi; ++p)
+                    if (p % 12 == 0)
+                        REQUIRE (std::find (labels.begin(), labels.end(), p) != labels.end());
+            }
+}
+
+TEST_CASE ("highway shading: the sharp lanes are a piano's black keys", "[highway]")
+{
+    // C C# D D# E F F# G G# A A# B
+    const bool sharp[12] { false, true, false, true, false, false, true, false, true, false, true, false };
+    for (int p = kVocalLow; p <= kVocalHigh; ++p)
+    {
+        INFO ("pitch " << p);
+        REQUIRE (rbhighway::isSharpLane (p) == sharp[p % 12]);
+    }
+    REQUIRE (rbhighway::isSharpLane (-11));   // C#-1, if a stray pitch ever goes below 0
+}
+
+TEST_CASE ("highway shading: the three Lane shading modes", "[highway]")
+{
+    using rbhighway::LaneShading;
+    using rbhighway::isShadedLane;
+
+    for (int p = kVocalLow; p <= kVocalHigh; ++p)
+    {
+        INFO ("pitch " << p);
+        REQUIRE_FALSE (isShadedLane (p, LaneShading::Off));
+        REQUIRE (isShadedLane (p, LaneShading::PianoKeys) == rbhighway::isSharpLane (p));
+
+        // Every other lane: neighbours always differ, C is never shaded, and the pattern
+        // repeats each octave (12 is even).
+        REQUIRE (isShadedLane (p, LaneShading::EveryOther) != isShadedLane (p + 1, LaneShading::EveryOther));
+        REQUIRE (isShadedLane (p, LaneShading::EveryOther) == isShadedLane (p + 12, LaneShading::EveryOther));
+        if (p % 12 == 0)
+            REQUIRE_FALSE (isShadedLane (p, LaneShading::EveryOther));
+    }
+    REQUIRE (isShadedLane (61, LaneShading::EveryOther));   // C#3: the C / C# comparison
 }

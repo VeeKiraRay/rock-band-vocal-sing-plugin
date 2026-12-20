@@ -4,7 +4,7 @@
 #include <catch2/catch_approx.hpp>
 #include <vector>
 
-TEST_CASE ("state: all 30 persisted fields round-trip through a fresh processor", "[state]")
+TEST_CASE ("state: all 32 persisted fields round-trip through a fresh processor", "[state]")
 {
     RBVocalSingAudioProcessor proc;
     proc.vocalMode.store       ((int) VocalMode::Harmonies, std::memory_order_relaxed);
@@ -25,6 +25,8 @@ TEST_CASE ("state: all 30 persisted fields round-trip through a fresh processor"
     proc.savedLyricScale      = 1.5f;
     proc.savedSquashGuard     = 3;
     proc.savedNoteMarkings    = 1;   // not the default, so a round-trip failure shows up
+    proc.savedPitchLabels     = 1;
+    proc.savedLaneShading     = 2;   // Every other lane
     proc.savedLyricMode       = 1;
     proc.savedRenderer        = 2;
     proc.savedStemMode        = true;
@@ -65,6 +67,8 @@ TEST_CASE ("state: all 30 persisted fields round-trip through a fresh processor"
     REQUIRE (proc2.savedLyricScale      == Catch::Approx (1.5f));
     REQUIRE (proc2.savedSquashGuard     == 3);
     REQUIRE (proc2.savedNoteMarkings    == 1);
+    REQUIRE (proc2.savedPitchLabels     == 1);
+    REQUIRE (proc2.savedLaneShading     == 2);
     REQUIRE (proc2.savedLyricMode       == 1);
     REQUIRE (proc2.savedRenderer        == 2);
     REQUIRE (proc2.savedStemMode        == true);
@@ -179,6 +183,8 @@ TEST_CASE ("state: garbage bytes are rejected without crashing, defaults intact"
     REQUIRE (proc.savedLyricScale      == Catch::Approx (1.0f));
     REQUIRE (proc.savedSquashGuard     == 0);
     REQUIRE (proc.savedNoteMarkings    == 3);   // Both, unlike its neighbours here
+    REQUIRE (proc.savedPitchLabels     == 0);   // Ends only: the original axis
+    REQUIRE (proc.savedLaneShading     == 0);
     REQUIRE (proc.savedLyricMode       == 0);
     REQUIRE (proc.savedRenderer        == 0);
     REQUIRE (proc.savedStemMode        == false);
@@ -273,6 +279,8 @@ TEST_CASE ("state: empty block is rejected without crashing, defaults intact", "
     REQUIRE (proc.savedLyricScale      == Catch::Approx (1.0f));
     REQUIRE (proc.savedSquashGuard     == 0);
     REQUIRE (proc.savedNoteMarkings    == 3);   // Both, unlike its neighbours here
+    REQUIRE (proc.savedPitchLabels     == 0);   // Ends only: the original axis
+    REQUIRE (proc.savedLaneShading     == 0);
     REQUIRE (proc.savedLyricMode       == 0);
     REQUIRE (proc.savedRenderer        == 0);
     REQUIRE (proc.savedStemMode        == false);

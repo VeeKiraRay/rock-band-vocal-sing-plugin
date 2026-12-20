@@ -173,13 +173,20 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
         break;
     }
 
+    const float phX   = (float) area.getX() + (float) area.getWidth() * 0.3f;
+    const float noteH = (float) area.getHeight() / (fMaxP - fMinP + 1.0f);
+
+    auto pitchY = [&] (float p) -> float {
+        return (float) area.getBottom() - (p - fMinP + 0.5f) * noteH;
+    };
+
     // Drawn once the axis is known: the heat image is drawn for this frame's range.
     // The spectrogram replaces the plain background while it is shown. Hidden is the old path
     // exactly; the ring image is released, while the analysed blocks stay on the processor,
     // so showing it again redraws the ring from them in one pass.
     if (heatOn)
     {
-        drawSpectrogram (g, area, t, fMinP, fMaxP);
+        drawSpectrogram (g, area, t, fMinP, fMaxP);   // does its own lane shading
     }
     else
     {
@@ -187,14 +194,18 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
             releaseSpectrogramImage();
         g.setColour (kHighwayBg);
         g.fillRect  (area);
+
+        // Lane shading: a band behind each shaded lane, under the grid and the notes.
+        if (laneShading != rbhighway::LaneShading::Off)
+        {
+            g.setColour (kLaneShadeColour);
+            for (int p = (int) std::floor (fMinP); p <= (int) std::ceil (fMaxP); ++p)
+                if (rbhighway::isShadedLane (p, laneShading))
+                    g.fillRect (juce::Rectangle<float> ((float) area.getX(), pitchY ((float) p) - 0.5f * noteH,
+                                                        (float) area.getWidth(), noteH)
+                                    .getIntersection (area.toFloat()));
+        }
     }
-
-    const float phX   = (float) area.getX() + (float) area.getWidth() * 0.3f;
-    const float noteH = (float) area.getHeight() / (fMaxP - fMinP + 1.0f);
-
-    auto pitchY = [&] (float p) -> float {
-        return (float) area.getBottom() - (p - fMinP + 0.5f) * noteH;
-    };
 
     // Cache this frame's geometry so mouse hit-testing (hitTestNote) matches exactly
     // what's on screen — fMinP/fMaxP animate on section changes, so we must not recompute.
@@ -210,24 +221,6 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     {
         const float y = (float) area.getBottom() - ((float) p - fMinP) * noteH;
         g.drawHorizontalLine ((int) y, (float) area.getX(), (float) area.getRight());
-    }
-
-    // Pitch range labels (top = highest, bottom = lowest)
-    {
-        g.setFont (juce::Font (10.0f, juce::Font::bold));
-        g.setColour (juce::Colour (0x99ffffff));
-        const int maxP = (int) std::round (fMaxP);
-        const int minP = (int) std::round (fMinP);
-        // Top label: centre on the top note's Y, clamp inside area
-        const float topY = pitchY ((float) maxP);
-        g.drawText (noteNameFor (maxP),
-                    area.getX() + 3, juce::jmax (area.getY(), (int) topY - 5), 28, 10,
-                    juce::Justification::centredLeft, false);
-        // Bottom label: centre on the bottom note's Y, clamp inside area
-        const float botY = pitchY ((float) minP);
-        g.drawText (noteNameFor (minP),
-                    area.getX() + 3, juce::jmin (area.getBottom() - 10, (int) botY - 5), 28, 10,
-                    juce::Justification::centredLeft, false);
     }
 
     // Playhead
@@ -858,6 +851,63 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
         }
     }
 
+    // Pitch labels down the left edge: the axis ends (top = highest, bottom = lowest), or
+    // under "Every lane" as many lanes as fit (rbhighway::laneLabels). Each is centred on its
+    // lane and kept inside the area, which only ever moves the outermost two.
+    //
+    // Drawn over the notes, their markings, percussion and the trail - only the corner notes
+    // below come later. The left edge is always the past (the playhead sits at 30 %), so a
+    // label there covers nothing still to be sung, while a bar scrolling over it hid the one
+    // thing it is there to say (user report, 2026-12-20).
+    //
+    // Each sits on a dark backing sized to its name: plain text over bright heat, or over a
+    // bar scrolling past the left edge, took effort to read (user report, 2026-12-20), and
+    // would take more with weaker sight. The text is brighter than the old 60 % white for the
+    // same reason. The backing is 11 px tall, so labels at the 12 px minimum spacing keep a
+    // 1 px gap between them.
+    {
+        constexpr float kLabelSpacing = 12.0f;   // the 10 px label box plus a gap
+        const juce::Font labelAxisFont (10.0f, juce::Font::bold);
+        g.setFont (labelAxisFont);
+        const int maxP = (int) std::round (fMaxP);
+        const int minP = (int) std::round (fMinP);
+
+        if (hwNoteNameWidthsFontH != labelAxisFont.getHeight())
+        {
+            for (int p = 0; p < 128; ++p)
+                hwNoteNameWidths[(size_t) p] = labelAxisFont.getStringWidthFloat (noteNameFor (p));
+            hwNoteNameWidthsFontH = labelAxisFont.getHeight();
+        }
+
+        const auto drawLabel = [&] (int p)
+        {
+            // jmax over jmin rather than jlimit, which asserts on a highway under 10 px tall.
+            const int y = juce::jmax (area.getY(), juce::jmin (area.getBottom() - 10, (int) pitchY ((float) p) - 5));
+            const float w = hwNoteNameWidths[(size_t) juce::jlimit (0, 127, p)];
+
+            g.setColour (juce::Colour (0xc0080818));   // the highway background, mostly opaque
+            const auto backing = juce::Rectangle<float> ((float) area.getX() + 1.0f, (float) y - 0.5f,
+                                                         w + 4.0f, 11.0f)
+                                     .getIntersection (area.toFloat());   // the clamped end ones
+            g.fillRoundedRectangle (backing, 2.0f);
+            g.setColour (juce::Colour (0xddffffff));
+            g.drawText (noteNameFor (p), area.getX() + 3, y, 28, 10,
+                        juce::Justification::centredLeft, false);
+        };
+
+        if (pitchLabels == PitchLabels::EveryLane)
+        {
+            rbhighway::laneLabels (minP, maxP, noteH, kLabelSpacing, laneLabelScratch);
+            for (const int p : laneLabelScratch)
+                drawLabel (p);
+        }
+        else
+        {
+            drawLabel (maxP);
+            drawLabel (minP);
+        }
+    }
+
     // Chart-less hint, drawn last so the contour cannot cover it. Demoted from the old
     // full-area banner to a corner label: the highway is showing real content now, and the
     // full reason already lives in the status bar this points at.
@@ -973,15 +1023,34 @@ void RBVocalSingAudioProcessorEditor::drawSpectrogram (juce::Graphics& g,
         specMapLo  = lo;
         specMapHi  = hi;
         redrawAll  = true;
+
+        specRowLane    = rbspec::buildPixelLaneMap (H, lo, hi);
+        specShadeDirty = true;   // the flags below follow the new lanes
+    }
+
+    if (specShadeDirty || specShadeDrawn != laneShading)
+    {
+        specRowShade.resize (specRowLane.size());
+        for (std::size_t y = 0; y < specRowLane.size(); ++y)
+            specRowShade[y] = rbhighway::isShadedLane (specRowLane[y], laneShading) ? 1 : 0;
+        specShadeDrawn = laneShading;
+        specShadeDirty = false;
+        redrawAll      = true;
     }
 
     if (specLutDirty)
     {
-        const auto argb = rbspec::buildColourLut (specTuning);
+        const auto argb  = rbspec::buildColourLut (specTuning);
+        const auto shade = rbspec::buildColourLut (specTuning, rbspec::kLaneShadeArgb);
         for (std::size_t q = 0; q < argb.size(); ++q)
-            specLut[q].setARGB (0xff, (juce::uint8) (argb[q] >> 16),
-                                      (juce::uint8) (argb[q] >> 8),
-                                      (juce::uint8)  argb[q]);
+        {
+            specLut[q].setARGB      (0xff, (juce::uint8) (argb[q]  >> 16),
+                                           (juce::uint8) (argb[q]  >> 8),
+                                           (juce::uint8)  argb[q]);
+            specLutShade[q].setARGB (0xff, (juce::uint8) (shade[q] >> 16),
+                                           (juce::uint8) (shade[q] >> 8),
+                                           (juce::uint8)  shade[q]);
+        }
         specLutDirty = false;
         redrawAll    = true;
     }
@@ -1085,7 +1154,8 @@ void RBVocalSingAudioProcessorEditor::writeSpecColumn (juce::Image::BitmapData& 
     {
         const float v = rbspec::applyRule (specRowMap[(std::size_t) y], specColScratch.data(), 0.0f);
         const auto  q = (std::size_t) juce::jlimit (0, 255, (int) (v + 0.5f));
-        *reinterpret_cast<juce::PixelRGB*> (pixels.getPixelPointer (x, y)) = specLut[q];
+        const auto& lut = specRowShade[(std::size_t) y] != 0 ? specLutShade : specLut;
+        *reinterpret_cast<juce::PixelRGB*> (pixels.getPixelPointer (x, y)) = lut[q];
     }
 }
 

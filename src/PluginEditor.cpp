@@ -225,6 +225,10 @@ public:
         std::function<void(float)>  setSpeed;
         int                         initNoteMarkings   { 3 };   // 0=Off 1=Lyric 2=Pitch 3=Both
         std::function<void(int)>    setNoteMarkings;
+        int                         initPitchLabels    { 0 };   // 0=Ends only 1=Every lane
+        std::function<void(int)>    setPitchLabels;
+        int                         initLaneShading    { 0 };   // 0=Off 1=Piano keys 2=Every other lane
+        std::function<void(int)>    setLaneShading;
         float                       initLyricScale     { 1.0f };
         std::function<void(float)>  setLyricScale;
         int                         initSquashGuard    { 0 };   // 0=Off 1=Spacing 2=Auto-shrink 3=Hybrid
@@ -377,6 +381,43 @@ public:
         };
         addAndMakeVisible (markingsCombo);
 
+        static const juce::String kTipPitchLabels =
+            "Note names down the left edge of the highway. Ends only: the lowest and highest "
+            "lane. Every lane: as many as fit - on a tall range every 2nd, 3rd, 4th, 6th or "
+            "12th lane, always including the C's. Handy for reading pitch off the "
+            "spectrogram.";
+        setupLabel (pitchLabelsLabel, "Pitch labels", kTipPitchLabels);
+        pitchLabelsCombo.addItem ("Ends only",  1);
+        pitchLabelsCombo.addItem ("Every lane", 2);
+        pitchLabelsCombo.setSelectedId (this->cbs.initPitchLabels + 1, juce::dontSendNotification);
+        styleCombo (pitchLabelsCombo);
+        pitchLabelsCombo.setTooltip (kTipPitchLabels);
+        pitchLabelsCombo.onChange = [this]
+        {
+            this->cbs.setPitchLabels (pitchLabelsCombo.getSelectedId() - 1);
+        };
+        addAndMakeVisible (pitchLabelsCombo);
+
+        static const juce::String kTipLaneShading =
+            "Shade some lanes so you can tell which note a lane - or a line in the spectrogram "
+            "- is on. Piano keys: the sharps (C#, D#, F#, G#, A#), like the black keys of a "
+            "piano roll. Every other lane: alternating from C, so neighbouring notes such as "
+            "C and C# always differ. The shading sits behind the notes, and in the "
+            "spectrogram only where the audio is quiet, so it never changes the colour of a "
+            "heat line.";
+        setupLabel (laneShadingLabel, "Lane shading", kTipLaneShading);
+        laneShadingCombo.addItem ("Off",              1);
+        laneShadingCombo.addItem ("Piano keys",       2);
+        laneShadingCombo.addItem ("Every other lane", 3);
+        laneShadingCombo.setSelectedId (this->cbs.initLaneShading + 1, juce::dontSendNotification);
+        styleCombo (laneShadingCombo);
+        laneShadingCombo.setTooltip (kTipLaneShading);
+        laneShadingCombo.onChange = [this]
+        {
+            this->cbs.setLaneShading (laneShadingCombo.getSelectedId() - 1);
+        };
+        addAndMakeVisible (laneShadingCombo);
+
         setupLabel (lyricSizeLabel, "Lyrics Size", kTipLyricSize);
         setupStepper (lyricSizeSlider, 50, 200, 10, " %", kTipLyricSize);
         lyricSizeSlider.setValue (juce::roundToInt (this->cbs.initLyricScale * 100.0f),
@@ -518,6 +559,8 @@ public:
         layoutRow (liveMicLabel, liveMicToggle, 24);
         layoutRow (speedLabel, noteSpeedSlider);
         layoutRow (markingsLabel, markingsCombo, 130);
+        layoutRow (pitchLabelsLabel, pitchLabelsCombo, 130);
+        layoutRow (laneShadingLabel, laneShadingCombo, 130);
         layoutRow (lyricSizeLabel, lyricSizeSlider);
         layoutRow (squashLabel, squashCombo, 130);
 
@@ -542,11 +585,11 @@ public:
     ~SettingsPanel() override = default;
 
     static constexpr int kW = 360;
-    // PERFORMANCE (4 rows) + HIGHWAY (8) + SINGING (6), two inter-section gaps,
+    // PERFORMANCE (4 rows) + HIGHWAY (10) + SINGING (6), two inter-section gaps,
     // padding top and bottom. The optional NON-REAPER section adds kExtraH (ctor).
     static constexpr int kH = 2 * settingsLayout::kPad
                             + settingsLayout::sectionH (4)
-                            + settingsLayout::kSecGap + settingsLayout::sectionH (8)
+                            + settingsLayout::kSecGap + settingsLayout::sectionH (10)
                             + settingsLayout::kSecGap + settingsLayout::sectionH (6);
 
 private:
@@ -576,6 +619,10 @@ private:
     juce::Slider        noteSpeedSlider;
     juce::Label         markingsLabel;
     juce::ComboBox      markingsCombo;
+    juce::Label         pitchLabelsLabel;
+    juce::ComboBox      pitchLabelsCombo;
+    juce::Label         laneShadingLabel;
+    juce::ComboBox      laneShadingCombo;
     juce::Label         lyricSizeLabel;
     juce::Slider        lyricSizeSlider;
     juce::Label         squashLabel;
@@ -1486,6 +1533,10 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
         cbs.setSpeed           = [safe] (float v)  { if (safe) { safe->pixPerSec = v; safe->audioProcessor.savedPixPerSec = v; safe->repaint(); } };
         cbs.initNoteMarkings   = (int) noteMarkings;
         cbs.setNoteMarkings    = [safe] (int v)    { if (safe) { safe->noteMarkings = (NoteMarkings) juce::jlimit (0, 3, v); safe->audioProcessor.savedNoteMarkings = v; safe->repaint(); } };
+        cbs.initPitchLabels    = (int) pitchLabels;
+        cbs.initLaneShading    = (int) laneShading;
+        cbs.setLaneShading     = [safe] (int v)    { if (safe) { safe->laneShading = (rbhighway::LaneShading) juce::jlimit (0, 2, v); safe->audioProcessor.savedLaneShading = v; safe->repaint(); } };
+        cbs.setPitchLabels     = [safe] (int v)    { if (safe) { safe->pitchLabels = (PitchLabels) juce::jlimit (0, 1, v); safe->audioProcessor.savedPitchLabels = v; safe->repaint(); } };
         cbs.initLyricScale     = lyricScale;
         cbs.setLyricScale      = [safe] (float v)  { if (safe) safe->applyLyricScale (v); };
         cbs.initSquashGuard    = (int) squashGuard;
@@ -1722,6 +1773,8 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
     lyricScale          = audioProcessor.savedLyricScale;
     squashGuard         = (SquashMode) juce::jlimit (0, 3, audioProcessor.savedSquashGuard.load());
     noteMarkings        = (NoteMarkings) juce::jlimit (0, 3, audioProcessor.savedNoteMarkings.load());
+    pitchLabels         = (PitchLabels)  juce::jlimit (0, 1, audioProcessor.savedPitchLabels.load());
+    laneShading         = (rbhighway::LaneShading) juce::jlimit (0, 2, audioProcessor.savedLaneShading.load());
 
     if (audioProcessor.savedRenderer == 2)
         glContext.attachTo (*this);

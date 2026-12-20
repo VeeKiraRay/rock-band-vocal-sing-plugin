@@ -1,5 +1,8 @@
 #pragma once
 #include <algorithm>
+#include <cstdlib>
+#include <iterator>
+#include <vector>
 
 // Highway pitch axis — turn a chart's raw note min/max into the range actually drawn.
 //
@@ -80,6 +83,76 @@ inline Range widenedRange (Range r, int extra)
     if (hi > (float) kVocalHigh) { lo -= hi - (float) kVocalHigh; hi = (float) kVocalHigh; }
     lo = std::max (lo, (float) kVocalLow);   // wider than the band: the band
     return { lo, hi };
+}
+
+// ─── Lane shading ────────────────────────────────────────────────────────────
+// Settings -> Lane shading. Piano keys shades C#, D#, F#, G#, A#, the black keys of a piano
+// roll: the two-then-three grouping says where C and F are. Every other lane alternates
+// strictly, counted from C (C plain, C# shaded, D plain...), so any two neighbouring lanes
+// differ - for telling whether a heat line sits on C or on C#. 12 is even, so the pattern is
+// the same in every octave.
+enum class LaneShading { Off = 0, PianoKeys = 1, EveryOther = 2 };
+
+inline bool isSharpLane (int pitch)
+{
+    const int c = (pitch % 12 + 12) % 12;
+    return c == 1 || c == 3 || c == 6 || c == 8 || c == 10;
+}
+
+inline bool isShadedLane (int pitch, LaneShading mode)
+{
+    switch (mode)
+    {
+        case LaneShading::PianoKeys:  return isSharpLane (pitch);
+        case LaneShading::EveryOther: return (pitch % 2 + 2) % 2 == 1;
+        case LaneShading::Off:        break;
+    }
+    return false;
+}
+
+// ─── Lane labels ─────────────────────────────────────────────────────────────
+// The note names down the highway's left edge under the "Every lane" setting. Every lane
+// when the labels fit; otherwise every 2nd, 3rd, 4th, 6th or 12th - each a divisor of the
+// octave, counted from C, so the C's are always labelled and the pattern stays put as the
+// axis moves. A label wants minSpacingPx of height.
+
+constexpr int kLabelSteps[] = { 1, 2, 3, 4, 6, 12 };
+
+// The smallest step whose labels are at least minSpacingPx apart (the coarsest if none is).
+inline int labelStep (float laneH, float minSpacingPx)
+{
+    for (const int s : kLabelSteps)
+        if ((float) s * laneH >= minSpacingPx)
+            return s;
+    return kLabelSteps[std::size (kLabelSteps) - 1];
+}
+
+// The labelled lanes between lo and hi, ascending, into `out` (cleared first, so paint can
+// reuse one vector and allocate nothing). The axis ends are added as the "Ends only" setting
+// shows them, wherever they clear the labels next to them.
+inline void laneLabels (int lo, int hi, float laneH, float minSpacingPx, std::vector<int>& out)
+{
+    out.clear();
+    if (hi < lo || laneH <= 0.0f)
+        return;
+
+    const int step = labelStep (laneH, minSpacingPx);
+    for (int p = lo; p <= hi; ++p)
+        if ((p % 12 + 12) % 12 % step == 0)
+            out.push_back (p);
+
+    // Already labelled counts as not clearing (distance 0), so no end is added twice.
+    const auto clears = [&] (int e)
+    {
+        for (const int p : out)
+            if ((float) std::abs (p - e) * laneH < minSpacingPx)
+                return false;
+        return true;
+    };
+    const bool addLo = clears (lo);
+    const bool addHi = clears (hi);
+    if (addLo) out.insert (out.begin(), lo);
+    if (addHi) out.push_back (hi);
 }
 
 } // namespace rbhighway

@@ -273,6 +273,53 @@ TEST_CASE ("spectrogram: dB quantisation", "[spectrogram]")
     REQUIRE (quantiseMagnitude (-1.0f)  == 0);
 }
 
+TEST_CASE ("spectrogram: a shaded lane changes only the quiet end of the palette",
+           "[spectrogram]")
+{
+    // Lane shading swaps the silence colour and nothing else: a heat line keeps its
+    // colour, which is what says how loud it is.
+    REQUIRE (kLaneShadeArgb == kLaneShadeColour.getARGB());
+
+    for (const auto p : { Palette::Muted, Palette::Heat })
+    {
+        const auto plain  = buildPalette (p);
+        const auto shaded = buildPalette (p, kLaneShadeArgb);
+        REQUIRE (shaded[0] == kLaneShadeArgb);
+
+        // The stops above the first are the palette's own: from the first stop up the two
+        // tables agree, so a line loud enough to reach it looks the same on either lane.
+        const std::size_t firstStop = p == Palette::Heat ? 77 : 90;   // 0.30 / 0.35 of 255
+        for (std::size_t i = firstStop; i < 256; ++i)
+            REQUIRE (shaded[i] == plain[i]);
+    }
+
+    // Through the Brightness/Contrast table too: silence is the shade, whatever the gain.
+    const Tuning t;
+    REQUIRE (buildColourLut (t, kLaneShadeArgb)[0] == kLaneShadeArgb);
+    REQUIRE (buildColourLut (t, kLaneShadeArgb)[255] == buildColourLut (t)[255]);
+}
+
+TEST_CASE ("spectrogram: every pixel row knows its lane", "[spectrogram]")
+{
+    // 49 lanes over 490 px: ten rows each, top lane first, exactly as drawHighway lays them.
+    const auto lanes = buildPixelLaneMap (490, 36.0, 84.0);
+    REQUIRE (lanes.size() == 490);
+    for (int y = 0; y < 490; ++y)
+    {
+        INFO ("row " << y);
+        REQUIRE (lanes[(std::size_t) y] == 84 - y / 10);
+    }
+
+    SECTION ("an animated, fractional axis still covers every lane in order")
+    {
+        const auto mid = buildPixelLaneMap (400, 41.3, 67.8);
+        REQUIRE (mid.front() >= 67);
+        REQUIRE (mid.back()  <= 42);
+        for (std::size_t y = 1; y < mid.size(); ++y)
+            REQUIRE ((mid[y] == mid[y - 1] || mid[y] == mid[y - 1] - 1));
+    }
+}
+
 TEST_CASE ("spectrogram: palettes start on the highway background", "[spectrogram]")
 {
     REQUIRE (kBackgroundArgb == kHighwayBg.getARGB());

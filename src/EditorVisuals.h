@@ -69,6 +69,9 @@ inline const juce::String& pitchMarkFor (int midiPitch)
 }
 
 inline const juce::Colour kHighwayBg   { 0xff080818 };
+// Lane shading: a dark green behind the shaded lanes (Piano keys or Every other lane), the
+// one hue no highway overlay uses. Restated in Spectrogram.h (kLaneShadeArgb), pinned by a test.
+inline const juce::Colour kLaneShadeColour { 0xff0b2618 };
 inline const juce::Colour kNoteColour  { 0xff00d4ff };  // Main / HARM1 — cyan
 inline const juce::Colour kHarm2Colour { 0xffd99000 };  // HARM2 — dark amber
 inline const juce::Colour kHarm3Colour { 0xffc46a3a };  // HARM3 — burnt brown

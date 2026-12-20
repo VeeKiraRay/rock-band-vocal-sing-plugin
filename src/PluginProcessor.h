@@ -355,6 +355,8 @@ public:
     // neighbours here — the pitch is the reason the setting exists, so a session saved
     // before it existed opens showing it rather than hiding it behind a menu.
     std::atomic<int>    savedNoteMarkings    { 3 };
+    std::atomic<int>    savedPitchLabels     { 0 };   // 0=Ends only 1=Every lane
+    std::atomic<int>    savedLaneShading     { 0 };   // 0=Off 1=Piano keys 2=Every other lane
     std::atomic<int>    savedLyricMode       { 0 };   // 0=Scrolling, 1=Static
     std::atomic<int>    savedRenderer        { 0 };   // 0=CPU, 2=OpenGL+persist
     std::atomic<bool>   savedLiveMicInput    { false }; // does the *output* offset apply to

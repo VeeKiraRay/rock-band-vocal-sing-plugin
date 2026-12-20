@@ -195,6 +195,21 @@ inline std::vector<SampleRule> buildBinToRowMap (double sampleRate = kReadRate,
 // Index 0 is the top pixel row. The geometry is drawHighway's: lane p is centred at
 // bottom - (p - minPitch + 0.5) * noteH, with noteH = height / (maxPitch - minPitch + 1),
 // so a lane's heat sits behind exactly the bar drawn on it.
+// The lane (MIDI pitch) each pixel row lies in, with buildRowToPixelMap's geometry: a row
+// belongs to the lane its centre falls in. Lets the heat image shade a whole lane.
+inline std::vector<int> buildPixelLaneMap (int heightPx, double minPitch, double maxPitch)
+{
+    std::vector<int> map;
+    if (heightPx <= 0 || maxPitch < minPitch)
+        return map;
+
+    const double noteH = (double) heightPx / (maxPitch - minPitch + 1.0);
+    map.resize ((std::size_t) heightPx);
+    for (int y = 0; y < heightPx; ++y)
+        map[(std::size_t) y] = (int) std::floor (minPitch + ((double) (heightPx - y) - 0.5) / noteH);
+    return map;
+}
+
 inline std::vector<SampleRule> buildRowToPixelMap (int heightPx, double minPitch, double maxPitch)
 {
     std::vector<SampleRule> map;
@@ -249,6 +264,14 @@ enum class Palette { Muted = 0, Heat = 1 };
 // highway rather than a black slab. Must equal kHighwayBg in EditorVisuals.h — that header
 // is JUCE, so the value is restated here and a test pins the two together.
 constexpr std::uint32_t kBackgroundArgb = 0xff080818;
+
+// The Lane shading background: a dark green, the one hue no highway overlay uses
+// (cyan, amber and brown bars, the white trail, gold hits, red octave doubt, magenta
+// percussion). On the heat it replaces the background as a palette's silence colour, so it
+// shows only where the audio is quiet and never tints a heat line - the colour of the heat
+// is what says how loud. Restated from EditorVisuals.h's kLaneShadeColour and pinned to it
+// by a test, like kBackgroundArgb.
+constexpr std::uint32_t kLaneShadeArgb = 0xff0b2618;
 
 // Displayed-range settings, in dB. Brightness lifts every level (gain); the range is the
 // span of levels spread across the palette, centred on kContrastPivotDb.
@@ -324,18 +347,20 @@ namespace detail
 // magenta) or white (trail, arrowhead), and the brightest heat is exactly where the trail
 // sits on a correct detection — so the palette must never reach the trail's colour.
 // Heat: the familiar black -> red -> yellow ramp, for anyone used to REAPER's view.
-inline ColourLut buildPalette (Palette p)
+// bgArgb is the silence end: the highway background, or kLaneShadeArgb on a shaded lane, from
+// which low levels then fade into the palette.
+inline ColourLut buildPalette (Palette p, std::uint32_t bgArgb = kBackgroundArgb)
 {
     if (p == Palette::Heat)
         return detail::gradient (std::array<detail::Stop, 5> {{
-            { 0.00f, kBackgroundArgb & 0xffffffu },
+            { 0.00f, bgArgb & 0xffffffu },
             { 0.30f, 0x5a0a2au },
             { 0.60f, 0xc8461au },
             { 0.85f, 0xf0b432u },
             { 1.00f, 0xfff0b4u } }});
 
     return detail::gradient (std::array<detail::Stop, 4> {{
-        { 0.00f, kBackgroundArgb & 0xffffffu },
+        { 0.00f, bgArgb & 0xffffffu },
         { 0.35f, 0x262250u },
         { 0.70f, 0x645a96u },
         { 1.00f, 0xbeb4dcu } }});
@@ -343,9 +368,10 @@ inline ColourLut buildPalette (Palette p)
 
 // Stored level -> colour, for one Brightness/Contrast/Palette setting. Rebuilt only when
 // one of those changes; the renderer then does one table lookup per pixel.
-inline ColourLut buildColourLut (Palette p, float gainDb, float rangeDb)
+inline ColourLut buildColourLut (Palette p, float gainDb, float rangeDb,
+                                 std::uint32_t bgArgb = kBackgroundArgb)
 {
-    const ColourLut palette = buildPalette (p);
+    const ColourLut palette = buildPalette (p, bgArgb);
     const float     range   = std::max (rangeDb, 1.0f);
 
     ColourLut lut {};
@@ -411,9 +437,9 @@ inline Tuning sanitise (int resolution, float gainDb, int contrastPct, int palet
     return t;
 }
 
-inline ColourLut buildColourLut (const Tuning& t)
+inline ColourLut buildColourLut (const Tuning& t, std::uint32_t bgArgb = kBackgroundArgb)
 {
-    return buildColourLut (t.palette, t.gainDb, rangeDbForContrast (t.contrastPct));
+    return buildColourLut (t.palette, t.gainDb, rangeDbForContrast (t.contrastPct), bgArgb);
 }
 
 // ─── Blocks ──────────────────────────────────────────────────────────────────

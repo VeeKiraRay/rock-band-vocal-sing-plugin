@@ -619,6 +619,89 @@ TEST_CASE ("chart check: summary and runs", "[spectrogram][chartcheck]")
     REQUIRE (runs[5].direction == -1);               // Octave below
 }
 
+TEST_CASE ("chart check: a note's conclusion", "[spectrogram][chartcheck]")
+{
+    Params p;                     // the conclusion alone; the onset allowance is tested below
+    p.onsetAllowanceSec = 0.0;
+    std::vector<float> scratch;
+    auto make = [] (std::initializer_list<std::pair<State, float>> runs, int each)
+    {
+        std::vector<Verdict> v;
+        for (const auto& r : runs)
+            for (int i = 0; i < each; ++i)
+                v.push_back ({ r.first, r.second });
+        return v;
+    };
+
+    // A vibrato swinging past half a semitone either way: more Off columns than Found, yet on
+    // the note by its median.
+    const auto vibrato = make ({ { State::Off, 0.6f }, { State::Found, 0.0f }, { State::Off, -0.6f },
+                                 { State::Off, 0.7f }, { State::Found, 0.1f }, { State::Off, -0.7f } }, 5);
+    const NoteVerdict on = noteVerdict (vibrato.data(), (int) vibrato.size(), p, scratch);
+    REQUIRE (on.state == State::Found);
+    REQUIRE (std::abs (on.offset) < 0.5f);
+
+    // Sung a semitone low throughout.
+    const auto low = make ({ { State::Off, -1.1f }, { State::Off, -0.9f }, { State::Found, -0.4f } }, 5);
+    const NoteVerdict off = noteVerdict (low.data(), (int) low.size(), p, scratch);
+    REQUIRE (off.state == State::Off);
+    REQUIRE (off.offset == Approx (-0.9).margin (0.01));
+
+    // Mostly an octave below: the octave wins, carrying its side.
+    const auto octave = make ({ { State::Octave, -12.0f }, { State::Octave, -11.9f }, { State::Found, 0.0f } }, 5);
+    const NoteVerdict oct = noteVerdict (octave.data(), (int) octave.size(), p, scratch);
+    REQUIRE (oct.state == State::Octave);
+    REQUIRE (oct.offset < -11.0f);
+
+    // Mostly silence says nothing; nothing analysed says less.
+    const auto quiet = make ({ { State::Silent, 0.0f }, { State::Silent, 0.0f }, { State::Found, 0.0f } }, 5);
+    REQUIRE (noteVerdict (quiet.data(), (int) quiet.size(), p, scratch).state == State::Silent);
+    const auto pending = make ({ { State::Unknown, 0.0f } }, 10);
+    REQUIRE (noteVerdict (pending.data(), (int) pending.size(), p, scratch).state == State::Unknown);
+
+    // A 250 ms note sung a little flat in places, whose first 50 ms scoop up from a semitone
+    // below: the scoop tips its median to Off, and the shipped onset allowance leaves it out.
+    auto withScoop = [&make] (int scoopCols, const std::vector<Verdict>& held)
+    {
+        auto v = make ({ { State::Off, -1.0f } }, scoopCols);
+        v.insert (v.end(), held.begin(), held.end());
+        return v;
+    };
+    const Params shipped;
+    const auto flat = withScoop (10, make ({ { State::Off, -0.6f }, { State::Found, 0.0f } }, 20));
+    REQUIRE (noteVerdict (flat.data(), (int) flat.size(), p, scratch).state == State::Off);
+    REQUIRE (noteVerdict (flat.data(), (int) flat.size(), shipped, scratch).state == State::Found);
+
+    // A 100 ms note that is 60 ms scoop: the allowance forgives its share of the note, 20 ms, so
+    // the scoop still decides. Forgiving the whole 50 ms would have passed it.
+    const auto mostlyScoop = withScoop (12, make ({ { State::Found, 0.0f } }, 8));
+    REQUIRE (onsetAllowanceColumns ((int) mostlyScoop.size(), shipped) == 4);
+    REQUIRE (noteVerdict (mostlyScoop.data(), (int) mostlyScoop.size(), shipped, scratch).state == State::Off);
+    Params uncapped = shipped;
+    uncapped.onsetAllowanceShare = 0.5;
+    REQUIRE (noteVerdict (mostlyScoop.data(), (int) mostlyScoop.size(), uncapped, scratch).state == State::Found);
+}
+
+TEST_CASE ("chart check: the onset allowance", "[spectrogram][chartcheck]")
+{
+    Params p;
+    p.onsetAllowanceSec   = 0.050;   // 10 columns
+    p.onsetAllowanceShare = 0.20;
+
+    REQUIRE (onsetAllowanceColumns (0, p) == 0);
+    REQUIRE (onsetAllowanceColumns (100, p) == 10);   // a 500 ms note: the whole 50 ms
+    REQUIRE (onsetAllowanceColumns (50, p) == 10);    // 250 ms: the share reaches exactly 50 ms
+    REQUIRE (onsetAllowanceColumns (20, p) == 4);     // 100 ms: a fifth of it
+    REQUIRE (onsetAllowanceColumns (10, p) == 2);     // the fast singer's 50 ms note: 10 ms
+    REQUIRE (onsetAllowanceColumns (4, p) == 0);      // under a column's worth of share
+
+    p.onsetAllowanceShare = 0.9;                      // never more than half a note
+    p.onsetAllowanceSec   = 10.0;
+    REQUIRE (onsetAllowanceColumns (20, p) == 10);
+    p.onsetAllowanceSec   = 0.0;
+    REQUIRE (onsetAllowanceColumns (20, p) == 0);
+}
+
 TEST_CASE ("chart check: a scoop into the note does not move its median",
            "[spectrogram][chartcheck][analyzer]")
 {

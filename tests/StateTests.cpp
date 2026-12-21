@@ -138,7 +138,7 @@ TEST_CASE ("state: out-of-range spectrogram tuning is clamped, not trusted",
     REQUIRE (proc.savedSpecRange       == (int) d.range);
 }
 
-TEST_CASE ("state: the spectrogram's two session switches are never saved", "[state][spectrogram]")
+TEST_CASE ("state: the spectrogram's session switches are never saved", "[state][spectrogram]")
 {
     // Session-only by design: the heatmap is built from the audio each session, so a
     // remembered "on" would start a build every time the project opened.
@@ -148,16 +148,18 @@ TEST_CASE ("state: the spectrogram's two session switches are never saved", "[st
     juce::MemoryBlock off;
     proc.getStateInformation (off);
 
-    proc.spectrogramOn        = true;
-    proc.spectrogramHideNotes = true;   // a project must never open with its notes missing
+    proc.spectrogramOn         = true;
+    proc.spectrogramHideNotes  = true;   // a project must never open with its notes missing
+    proc.spectrogramCheckChart = ChartCheckView::Median;   // its results come from the heatmap, rebuilt each session
     juce::MemoryBlock block;
     proc.getStateInformation (block);
     REQUIRE (block == off);
 
     RBVocalSingAudioProcessor proc2;
     proc2.setStateInformation (block.getData(), (int) block.getSize());
-    REQUIRE (proc2.spectrogramOn        == false);
-    REQUIRE (proc2.spectrogramHideNotes == false);
+    REQUIRE (proc2.spectrogramOn         == false);
+    REQUIRE (proc2.spectrogramHideNotes  == false);
+    REQUIRE (proc2.spectrogramCheckChart == ChartCheckView::Off);
 }
 
 TEST_CASE ("state: garbage bytes are rejected without crashing, defaults intact", "[state]")

@@ -122,6 +122,26 @@ struct Params
     // and stand out. Generous, because a low voice's loudest line is often its 3rd harmonic,
     // which alone outscores the mean of the whole stack.
     float harmonicOfDb = 6.0f;
+
+    // A voice near the chart overrules a stronger line an octave off only when it is within
+    // this much of that line's salience. A faint line beside the chart - a backing vocal, an
+    // echo of a neighbouring note, noise - says less than a strong line explained by a voice an
+    // octave away.
+    float octaveRivalDb = 6.0f;
+
+    // The onset allowance: a note's first onsetAllowanceSec, at most onsetAllowanceShare of the
+    // note (at most 0.5), is left out of its conclusion (noteVerdict), and a display that colours
+    // every column but forgives the start can draw it in the colour that follows. A singer reaches a steady pitch
+    // a little after the syllable starts; on official charts against their own vocal stems the
+    // notes read best with the chart moved 25-50 ms later. The share, not a length cutoff, is
+    // what protects short notes: a 50 ms note forgives 10 ms. Measured on those charts: the
+    // allowance gains about a point on every figure, flat from 50 ms and from any share between
+    // 15 and 33 %; a cutoff below which short notes are not trimmed loses that point on them.
+    // Only the start: the same allowance at a note's end cost 2-4 points, because a voice that
+    // arrives late on a note is still on it when the chart moves on. The columns themselves are
+    // still judged; the allowance only decides which of them the conclusion counts.
+    double onsetAllowanceSec   = 0.050;
+    double onsetAllowanceShare = 0.20;
 };
 
 // ─── The per-column rule ─────────────────────────────────────────────────────
@@ -467,7 +487,7 @@ namespace detail
                 if (f < -1.0)
                     break;
                 const int  centre = (int) std::lround (f);
-                const Pick low    = bestVoice (centre - 1, centre + 1);
+                const Pick low    = bestVoice (centre - 2, centre + 2);
                 if (low.found()
                     && salience ((double) low.row, harmonicsUpTo ((double) low.row), true)
                            >= s * harmonicOfGain)
@@ -576,13 +596,16 @@ inline Verdict checkColumn (const std::uint8_t* rows, double chartPitch,
 
     // Each line near the chart, most salient first, is followed down to the voice it belongs
     // to. The first that is a voice of its own gives Found or Off. One that is the harmonic of a
-    // voice an octave off is remembered, but a voice near the chart still wins over it. One
-    // that is an overtone of a voice anywhere else says nothing about this note, and the next
-    // line is tried - with two voices in the audio, the louder one's 3rd harmonic can be the
-    // most salient line beside a chart that sits on the quieter one's 2nd.
-    const bool skipOctaveBelow = otherNear (chartPitch - 12.0);
-    Verdict    octave { State::NotFound, 0.0f };
-    Verdict    near   { State::Unknown, 0.0f };
+    // voice an octave off is remembered, and a voice near the chart overrules it only within
+    // octaveRivalDb of its salience. One that is an overtone of a voice anywhere else says
+    // nothing about this note, and the next line is tried - with two voices in the audio, the
+    // louder one's 3rd harmonic can be the most salient line beside a chart that sits on the
+    // quieter one's 2nd.
+    const bool  skipOctaveBelow = otherNear (chartPitch - 12.0);
+    const float rivalGain       = detail::dbToLinear (-p.octaveRivalDb);
+    Verdict     octave { State::NotFound, 0.0f };
+    Verdict     near   { State::Unknown, 0.0f };
+    float       octaveSalience = 0.0f;
     const double span = p.searchSt * detail::kRowsPerSt;
     col.forEachVoice ((int) std::ceil (own - span - 1e-9), (int) std::floor (own + span + 1e-9),
                       [&] (detail::Column::Pick v)
@@ -590,12 +613,21 @@ inline Verdict checkColumn (const std::uint8_t* rows, double chartPitch,
         const auto f = col.fundamentalUnder (v, skipOctaveBelow);
         if (f.row == v.row)
         {
+            // Lines arrive most salient first, so a voice too faint to overrule the octave
+            // means every one after it is too.
+            if (octave.state == State::Octave
+                && col.salience ((double) v.row, v.harmonics, true) < octaveSalience * rivalGain)
+                return true;
             const float offset = offsetOf (v);
             near = { std::abs (offset) < (float) p.foundSt ? State::Found : State::Off, offset };
             return true;
         }
         if (octave.state != State::Octave)
+        {
             octave = octaveOrNotFound (offsetOf (f));
+            if (octave.state == State::Octave)
+                octaveSalience = col.salience ((double) v.row, v.harmonics, true);
+        }
         return false;
     });
     if (near.state != State::Unknown)
@@ -739,6 +771,73 @@ inline Summary summarise (const Verdict* v, int n, std::vector<float>& scratch)
         s.hasOffset    = true;
     }
     return s;
+}
+
+// A note's conclusion in one state: for a display that colours whole notes, and a readout.
+//
+// Its voiced columns fall in three groups - a voice near the chart (Found or Off), one an octave
+// off, none near it - and the largest decides. A voice near the chart is then Found or Off by its
+// median offset, the figure a readout reports and a drag acts on, so a vibrato swinging past half
+// a semitone either way still reads as on the note, where counting Off columns would not. Silent
+// when under half its analysed columns had any sound: the audio has nothing to say about it.
+struct NoteVerdict
+{
+    State state  { State::Unknown };   // Unknown: nothing analysed yet; Silent: too little sound
+    float offset { 0.0f };             // Found / Off: the median offset; Octave: the octave's
+};
+
+// How many of an n-column note's first columns its conclusion leaves out: the onset allowance
+// (see Params).
+inline int onsetAllowanceColumns (int n, const Params& p) noexcept
+{
+    if (n <= 0)
+        return 0;
+    const double share = std::clamp (p.onsetAllowanceShare, 0.0, 0.5);
+    const int    cap   = (int) std::floor ((double) n * share + 1e-9);
+    return std::clamp ((int) std::lround (p.onsetAllowanceSec / rbspec::kHopSec), 0, cap);
+}
+
+inline NoteVerdict noteVerdict (const Verdict* v, int n, const Params& p, std::vector<float>& scratch)
+{
+    const int skip = onsetAllowanceColumns (n, p);
+    v += skip;
+    n -= skip;
+
+    NoteVerdict   out;
+    const Summary s = summarise (v, n, scratch);
+    if (s.analysed == 0)
+        return out;
+
+    const int near   = s.of (State::Found) + s.of (State::Off);
+    const int octave = s.of (State::Octave);
+    const int none   = s.of (State::NotFound);
+    if ((near + octave + none) * 2 < s.analysed)
+    {
+        out.state = State::Silent;
+        return out;
+    }
+
+    if (near >= octave && near >= none)
+    {
+        out.offset = s.medianOffset;
+        out.state  = std::abs (s.medianOffset) < (float) p.foundSt ? State::Found : State::Off;
+        return out;
+    }
+
+    if (octave >= none)
+    {
+        scratch.clear();
+        for (int i = 0; i < n; ++i)
+            if (v[i].state == State::Octave)
+                scratch.push_back (v[i].offset);
+        std::sort (scratch.begin(), scratch.end());
+        out.state  = State::Octave;
+        out.offset = scratch[scratch.size() / 2];
+        return out;
+    }
+
+    out.state = State::NotFound;
+    return out;
 }
 
 // A stretch of columns in one state, for drawing.

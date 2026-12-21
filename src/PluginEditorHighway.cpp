@@ -292,6 +292,100 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     // collapses to false and no extra path or colour is built.
     const bool guardOn = audioProcessor.octaveGuard.load (std::memory_order_relaxed) != 0;
 
+    // Chart check: what the heatmap holds at a note's pitch, along the bar's bottom edge
+    // (advanceChartCheck), on the axis labels' dark backing so the colour reads over bright
+    // heat, the bar's own fill and the lane shading alike. Half the bar's height, 5 to 9 px: a
+    // third, 3 to 6, left a single pixel of colour on the ~5-7 px bars of a Full range axis
+    // (user, 2026-12-21). It covers the note from its bottom edge but leaves the top 2 px of the
+    // bar, and so of its gold, showing; what does not fit hangs below the bar instead, which
+    // only small bars need. Not clipped at the playhead, unlike the gold: the heatmap covers
+    // what is still to come. Silent and unchecked columns draw nothing.
+    //
+    // Precision draws every column's state; Soft start the same, but the note's onset allowance
+    // (the columns its conclusion leaves out) takes the colour of what follows it; Median one
+    // colour across the whole bar, the note's conclusion (rbspeccheck::noteVerdict). Within notes that pass, about a fifth of the
+    // columns are not green - scoops, vibrato peaks, consonants - which Precision shows and
+    // Median does not.
+    const auto checkView = chartCheckView();
+    const bool checkOn   = checkView != ChartCheckView::Off;
+    auto checkColour = [] (rbspeccheck::State s, juce::Colour& col)
+    {
+        switch (s)
+        {
+            case rbspeccheck::State::Found:    col = kCheckFoundColour;    return true;
+            case rbspeccheck::State::Off:      col = kCheckOffColour;      return true;
+            case rbspeccheck::State::Octave:   col = kCheckOctaveColour;   return true;
+            case rbspeccheck::State::NotFound: col = kCheckNotFoundColour; return true;
+            case rbspeccheck::State::Unknown:
+            case rbspeccheck::State::Silent:   return false;
+        }
+        return false;
+    };
+    auto drawCheckStrip = [&] (const NoteCheck& c, float barBottom, float barH, float x1, float x2)
+    {
+        const float h      = juce::jlimit (5.0f, 9.0f, std::round (barH * 0.5f));
+        const float inside = std::min (h, std::max (barH - 2.0f, 1.0f));
+        const float y      = barBottom - inside;
+
+        auto band = [&] (float rx1, float rx2, juce::Colour col)
+        {
+            g.setColour (kLabelBackingColour);
+            g.fillRect (rx1, y, rx2 - rx1, h);
+            g.setColour (col);
+            g.fillRect (rx1, y + 1.0f, rx2 - rx1, h - 2.0f);
+        };
+
+        juce::Colour col;
+        if (checkView == ChartCheckView::Median)
+        {
+            if (checkColour (c.verdict.state, col) && x2 > x1)
+                band (x1, x2, col);
+            return;
+        }
+
+        // A column covers the 5 ms around its own time; raw project time, drawn through t like
+        // the note itself.
+        auto columns = [&] (int first, int count, juce::Colour colour)
+        {
+            const double t0  = rbspec::columnTime (c.firstColumn + first) - 0.5 * rbspec::kHopSec;
+            const double t1  = t0 + count * rbspec::kHopSec;
+            const float  rx1 = std::max (x1, phX + (float) (t0 - t) * pixPerSec);
+            const float  rx2 = std::min (x2, phX + (float) (t1 - t) * pixPerSec);
+            if (rx2 > rx1)
+                band (rx1, rx2, colour);
+        };
+
+        // Soft start: the onset allowance takes the colour of the first coloured column after
+        // it, so a note the singer lands on reads as one colour from its start, and the scoop
+        // into it never shows as a state of its own - a dimmed one read as a fault (an octave,
+        // missing audio, the heat not lining up). Drawn as one band with the run it borrows
+        // from where they touch, so no seam shows between them. Nothing coloured after it,
+        // nothing drawn.
+        int from = 0;
+        if (checkView == ChartCheckView::SoftStart && c.onsetColumns > 0)
+        {
+            from = c.onsetColumns;
+            for (const auto& r : c.runs)
+            {
+                if (r.first + r.count <= from || ! checkColour (r.state, col))
+                    continue;
+                const int end = r.first <= from ? r.first + r.count : from;
+                columns (0, end, col);
+                from = end;
+                break;
+            }
+        }
+
+        for (const auto& r : c.runs)
+        {
+            if (! checkColour (r.state, col))
+                continue;
+            const int first = std::max (r.first, from);
+            if (first < r.first + r.count)
+                columns (first, r.first + r.count - first, col);
+        }
+    };
+
     auto drawNotesForPart = [&] (VocalPart part)
     {
         const juce::Colour partCol = colourForPart (part);
@@ -446,6 +540,14 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
                         g.fillRect (hx1, cy - barH * 0.5f, hx2 - hx1, barH);
                 }
             }
+
+            // After the gold, so the detector's verdict and the heatmap's read side by side.
+            // The start-time match covers a reload painted before the next frame re-maps the
+            // results (a Vocal Mode click), which would otherwise draw one note's strip on
+            // another for that paint.
+            if (checkOn && ! n.isTalkie && hitIdx < chartChecks.size()
+                && std::abs (chartChecks[hitIdx].startSec - n.startTime) < 1e-3)
+                drawCheckStrip (chartChecks[hitIdx], cy + barH * 0.5f, barH, drawX1, drawX2);
 
             // Note markings: collect the label this note wants, if any. Placement and
             // drawing happen once every part is done — see the pass below the z-order calls.
@@ -885,7 +987,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
             const int y = juce::jmax (area.getY(), juce::jmin (area.getBottom() - 10, (int) pitchY ((float) p) - 5));
             const float w = hwNoteNameWidths[(size_t) juce::jlimit (0, 127, p)];
 
-            g.setColour (juce::Colour (0xc0080818));   // the highway background, mostly opaque
+            g.setColour (kLabelBackingColour);
             const auto backing = juce::Rectangle<float> ((float) area.getX() + 1.0f, (float) y - 0.5f,
                                                          w + 4.0f, 11.0f)
                                      .getIntersection (area.toFloat());   // the clamped end ones

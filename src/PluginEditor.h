@@ -7,6 +7,7 @@
 #include "FrameHealth.h"   // rbperf::classifyFrames — the frame-health rule
 #include "NoteMarkings.h"  // rbmark::placeMarkings — the note-marking yield rule
 #include "SlideHits.h"     // rbslide::hitInterval — slide-connector scoring
+#include "SpectrogramChartCheck.h"   // rbspeccheck — the chart check against the spectrogram
 #include <array>
 #include <limits>
 
@@ -249,6 +250,79 @@ private:
     {
         return audioProcessor.spectrogramOn && audioProcessor.spectrogramHideNotes;
     }
+    // The popup's Check chart: a strip along each bar's bottom edge saying what the heatmap
+    // holds at the note's pitch (SpectrogramChartCheck.h) - every column (Precision), or one
+    // colour for the whole note from its conclusion (Median). Only while the heatmap is shown:
+    // hidden, the cache stops building, so the check would show half a song. Hidden notes hide
+    // their strips with them.
+    void setChartCheckView (ChartCheckView v);
+    ChartCheckView chartCheckView() const noexcept
+    {
+        return audioProcessor.spectrogramOn ? audioProcessor.spectrogramCheckChart : ChartCheckView::Off;
+    }
+    bool chartCheckOn() const noexcept { return chartCheckView() != ChartCheckView::Off; }
+
+    // ── Chart check (message thread only) ─────────────────────────────────────
+    // Every non-talkie note's result, indexed like the chart's notes. Editor-owned, like the
+    // hit spans: recomputing is cheap (~1.5 us a column in Release, ~0.1 s for a whole
+    // three-part song), so the results are rebuilt when the window reopens while the heatmap
+    // they are read from lives on in the processor.
+    struct NoteCheck
+    {
+        // The note it belongs to, so a chart reload can keep it (remapChartChecks).
+        double    startSec { 0.0 };
+        double    endSec   { 0.0 };
+        VocalPart part     { VocalPart::Main };
+
+        int           pitch    { -1 };      // the pitch it was checked at; -1 before the first
+        bool          dirty    { true };    // check it again on the next pass
+        bool          complete { false };   // every block under it was analysed
+        std::uint32_t cacheVer { 0 };       // the cache version it was checked against
+        std::int64_t  firstColumn { 0 };    // its runs index columns from here
+        int           onsetColumns { 0 };   // the onset allowance: Soft start colours it from what follows
+
+        std::vector<rbspeccheck::Run> runs;      // what Precision draws
+        rbspeccheck::NoteVerdict      verdict;   // what Median draws
+    };
+
+    // Once per frame, after advanceSpectrogram: checks the notes that need it within a small
+    // budget, on-screen notes first, then the rest of the song, so results fill ahead of the
+    // playhead and while stopped. A note needs it when it has never been checked, when the
+    // chart reloaded or the blocks were cleared (dirty), when its pitch moved (the drag
+    // preview changes it without a chart reload), or when it was incomplete and blocks have
+    // arrived since.
+    void advanceChartCheck();
+    void checkOneNote (std::size_t i);
+    // A chart reload keeps each note's result where the note is still the same one - same
+    // part, start and end - and marks every note to be checked again, so the strips do not
+    // blink out on every project change while they are recomputed.
+    void remapChartChecks();
+    // The other parts' notes overlapping note i, for masking (talkies are left out: they
+    // have no pitch line to mask).
+    void collectCheckOthers (std::size_t i);
+
+    std::vector<NoteCheck>               chartChecks;
+    std::vector<rbspeccheck::Verdict>    checkVerdicts;   // one note's columns, reused
+    std::vector<rbspeccheck::OtherNote>  checkOthers;     // ...and its overlapping notes
+    std::vector<float>                   checkScratch;    // summarise's median scratch
+    int           checkChartVersion  { -1 };
+    std::uint32_t checkLayoutVersion { 0 };
+    std::uint32_t checkLastCacheVer  { 0 };
+    bool          checkPending       { true };   // the off-screen pass may have work
+    std::size_t   checkCursor        { 0 };      // where the off-screen pass resumes
+    // Bumped when an on-screen note's result changes: the idle gate's input, so results
+    // arriving while stopped repaint the editor, and off-screen ones cost no repaint.
+    std::uint32_t checkShownVersion  { 0 };
+
+    // A small slice of each frame, like the heatmap's reads: the check runs on REAPER's UI
+    // thread (Performance lesson 11). Tighter while playing, when every frame also paints;
+    // REAPER priority takes it down to one note a frame.
+    static constexpr double kCheckBudgetStoppedSec = 0.002;
+    static constexpr double kCheckBudgetPlayingSec = 0.001;
+    // How far back from a note to look for other parts' notes overlapping it. Notes are
+    // sorted by start, and no sung note is anywhere near this long.
+    static constexpr double kCheckOverlapLookbackSec = 30.0;
+
     // The popup's tuning rows. Saved to the processor at once; a new Resolution reaches the
     // cache through updateSpectrogramSource (a rebuild), the rest only the colour table.
     void setSpectrogramTuning (const rbspec::Tuning& t);
@@ -378,6 +452,9 @@ private:
     int           lastPaintSpecVisReady { 0 };
     int           lastPaintSpecStep     { 0 };
     std::uint32_t lastPaintSpecLayout   { 0 };
+    // Chart check: on-screen results changed (checkShownVersion), and the switch itself.
+    std::uint32_t lastPaintCheckShown   { 0 };
+    ChartCheckView lastPaintCheckView   { ChartCheckView::Off };
     // Octave-guard chip state. Its own gate inputs because they move independently of
     // pitch — a steady note can cross the doubt threshold without currentMidiFloat
     // changing at all, and the visibility deadline expires with nothing else changing, so

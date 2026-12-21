@@ -110,6 +110,21 @@ inline const juce::Colour kPercOverlapColour   { 0xffff4fd8 };
 // family as the lyric it sits next to, dimmed, so the lyric stays the primary read and the
 // pitch is clearly an annotation of it rather than a second word.
 inline const juce::Colour kPitchMarkColour     { 0xaa8fb6d4 };
+// The highway background, mostly opaque: behind the pitch-axis labels and the chart check's
+// strip, so either reads over bright heat, the notes and the lane shading alike.
+inline const juce::Colour kLabelBackingColour  { 0xc0080818 };
+// The chart check's strip along each bar's bottom edge: what the heatmap holds at the note's
+// pitch (SpectrogramChartCheck.h). The green is clearly lighter than kLaneShadeColour, so it
+// never reads as a shaded lane. The octave is yellow, the brightest hue, because it is the one
+// worth a second look that is not an error (a chart may sit an octave off on purpose); a pale
+// one, since it is read right under the detector's gold (kNoteHitColour), and the strip's dark
+// backing keeps it apart from an amber Harm2 bar. No voice near the note is black: a gap in
+// the strip, where the bar still shows that a note is charted. Silent and unchecked columns get
+// no strip at all.
+inline const juce::Colour kCheckFoundColour    { 0xff40e878 };   // a voice on the note
+inline const juce::Colour kCheckOffColour      { 0xffff5040 };   // a voice a few semitones off
+inline const juce::Colour kCheckOctaveColour   { 0xfffff066 };   // a voice an octave off
+inline const juce::Colour kCheckNotFoundColour { 0xff000000 };   // audio, but no voice near it
 
 inline juce::Colour colourForPart (VocalPart part)
 {

@@ -137,6 +137,14 @@ if (RBVS_BUILD_TESTS)
             tests/SliderTooltipTests.cpp
     )
 
+    # Local tools compiled into the test runner on request: a ;-separated list of extra .cpp
+    # files, relative to this folder. Empty in a normal build and in CI.
+    set(RBVS_EXTRA_TEST_SOURCES "" CACHE STRING
+        "Extra .cpp files to compile into RBVocalSingTests (local tools), ;-separated")
+    if (RBVS_EXTRA_TEST_SOURCES)
+        target_sources(RBVocalSingTests PRIVATE ${RBVS_EXTRA_TEST_SOURCES})
+    endif()
+
     target_compile_definitions(RBVocalSingTests
         PUBLIC
             JUCE_WEB_BROWSER=0

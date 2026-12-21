@@ -1080,6 +1080,7 @@ struct SpecPanelState
     bool         stale         { false };
     bool         warn          { false };   // the status is a problem to act on: amber
     bool         hideNotes     { false };
+    int          checkView     { 0 };       // ChartCheckView
     juce::String status;
 };
 
@@ -1092,6 +1093,7 @@ public:
         std::function<SpecPanelState()>            getState;
         std::function<void(bool)>                  setOn;
         std::function<void(bool)>                  setHideNotes;
+        std::function<void(int)>                   setCheckView;
         std::function<void()>                      onRegenerate;
         std::function<rbspec::Tuning()>            getTuning;
         std::function<void(const rbspec::Tuning&)> setTuning;
@@ -1110,6 +1112,18 @@ public:
             "heatmap alone. Only while the heatmap is shown. Scoring carries on, and notes "
             "cannot be dragged while hidden. Shortcut: H, with the plugin window focused. "
             "Off again the next time the project is opened.";
+        static const juce::String kTipCheck =
+            "Mark each note with what the heatmap holds at its pitch, in a strip along the "
+            "bottom of the bar: green where a voice sits on the note, red where the nearest "
+            "voice is a few semitones off, yellow where it is an octave off, black where there is "
+            "audio but no voice near the note. Precision colours every moment, so scoops, "
+            "vibrato and consonants show too. Soft start does the same, but the first 50 ms of "
+            "each note (a fifth of a short one), where a singer is still arriving on the pitch, "
+            "takes the colour of what follows. Median gives each note one colour, from where its "
+            "voice mostly sits, leaving out that same start. Every part, the whole song, ahead of "
+            "the playhead too. Evidence "
+            "from the audio, not a score: it cannot tell which singer it heard. Only while the "
+            "heatmap is shown. Off again the next time the project is opened.";
         static const juce::String kTipRegen =
             "Analyse this track's audio again. Needed after the audio changes - an item "
             "moved, trimmed or replaced, or an undo of one. The old heatmap stays on screen "
@@ -1165,6 +1179,20 @@ public:
         hideToggle.onClick = [this]
         {
             if (cbs.setHideNotes) cbs.setHideNotes (hideToggle.getToggleState());
+            refreshFromEditor();
+        };
+
+        setupLabel (checkLabel, "Check chart", kTipCheck);
+        checkCombo.addItem ("Off",        1);
+        checkCombo.addItem ("Precision",  2);
+        checkCombo.addItem ("Soft start", 3);
+        checkCombo.addItem ("Median",     4);
+        styleCombo (checkCombo);
+        checkCombo.setTooltip (kTipCheck);
+        addAndMakeVisible (checkCombo);
+        checkCombo.onChange = [this]
+        {
+            if (cbs.setCheckView) cbs.setCheckView (checkCombo.getSelectedId() - 1);
             refreshFromEditor();
         };
 
@@ -1258,12 +1286,12 @@ public:
     // Two lines of the 15 pt status text plus the Label's border: every message is written to
     // fit in two (it was 2 rows = room for three, which left a hole under "Ready.").
     static constexpr int kStatusH = 40;
-    // Header + a 2-line note + the switch + a 2-line status + Regenerate, then the TUNING
-    // section (Resolution, Brightness, Contrast, Palette, Pitch range, Restore), padded.
+    // Header + a 2-line note + the three switches + a 2-line status + Regenerate, then the
+    // TUNING section (Resolution, Brightness, Contrast, Palette, Pitch range, Restore), padded.
     static constexpr int kH = 2 * settingsLayout::kPad
                             + settingsLayout::kHdrH + settingsLayout::kHdrGap
                             + 2 * settingsLayout::kRowH + settingsLayout::kRowGap  // note
-                            + 2 * (settingsLayout::kRowH + settingsLayout::kRowGap)  // switch, hide notes
+                            + 3 * (settingsLayout::kRowH + settingsLayout::kRowGap)  // show, hide, check
                             + kStatusH + settingsLayout::kRowGap                   // status
                             + (settingsLayout::kRowH + settingsLayout::kRowGap)      // Regenerate
                             + settingsLayout::kSecGap
@@ -1295,6 +1323,7 @@ public:
 
         layoutRow (showLabel, showToggle, 24);
         layoutRow (hideLabel, hideToggle, 24);
+        layoutRow (checkLabel, checkCombo);
 
         // Full width rather than a labelled row: "out of date" has to say what to do about
         // it, which does not fit beside a label.
@@ -1333,6 +1362,8 @@ private:
         // H key shows up here while the popup is open.
         hideToggle.setToggleState (s.hideNotes, juce::dontSendNotification);
         hideToggle.setEnabled (s.canUse);
+        checkCombo.setSelectedId (s.checkView + 1, juce::dontSendNotification);
+        checkCombo.setEnabled (s.canUse);
 
         // Only touched when it changes: setText on every tick would repaint the label 10
         // times a second for nothing.
@@ -1385,8 +1416,10 @@ private:
 
     Callbacks cbs;
 
-    juce::Label        specHeader, noteLabel, showLabel, hideLabel, statusText, regenLabel;
+    juce::Label        specHeader, noteLabel, showLabel, hideLabel, checkLabel, statusText,
+                       regenLabel;
     juce::ToggleButton showToggle, hideToggle;
+    juce::ComboBox     checkCombo;
     juce::TextButton   regenBtn { "Regenerate" };
 
     juce::Label        tuneHeader, resLabel, brightLabel, contrastLabel, paletteLabel, rangeLabel,
@@ -1691,6 +1724,7 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
 
             s.on            = safe->audioProcessor.spectrogramOn;
             s.hideNotes     = safe->audioProcessor.spectrogramHideNotes;
+            s.checkView     = (int) safe->audioProcessor.spectrogramCheckChart;
             s.canUse        = api.canAnalyzeOffline();
             s.canRegenerate = s.on && spec.isAttached();
             s.stale         = (st == SpecState::Stale);
@@ -1733,6 +1767,10 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
         cbs.setOn        = [safe] (bool v) { if (safe) safe->setSpectrogramOn (v); };
         cbs.onRegenerate = [safe]()        { if (safe) safe->regenerateSpectrogram(); };
         cbs.setHideNotes = [safe] (bool v) { if (safe) safe->setChartNotesHidden (v); };
+        cbs.setCheckView = [safe] (int v)
+        {
+            if (safe) safe->setChartCheckView ((ChartCheckView) juce::jlimit (0, 3, v));
+        };
         cbs.getTuning    = [safe]()        { return safe ? safe->specTuning : rbspec::Tuning {}; };
         cbs.setTuning    = [safe] (const rbspec::Tuning& t)
         {
@@ -2482,6 +2520,191 @@ void RBVocalSingAudioProcessorEditor::setSpectrogramTuning (const rbspec::Tuning
     repaint();
 }
 
+void RBVocalSingAudioProcessorEditor::setChartCheckView (ChartCheckView v)
+{
+    audioProcessor.spectrogramCheckChart = v;
+    repaint();   // a stopped editor has nothing else to redraw it
+}
+
+// ─── Chart check: the chart against the heatmap ──────────────────────────────
+// The rule is SpectrogramChartCheck.h's; this only decides which notes to check and when.
+// Message thread only, like everything that reads the cache. Chart notes and heat columns
+// are both raw project time, so nothing here touches either calibration.
+
+void RBVocalSingAudioProcessorEditor::advanceChartCheck()
+{
+    if (! chartCheckOn())
+        return;
+
+    const auto& spec  = audioProcessor.spectrogram;
+    const auto& notes = audioProcessor.getChartNotes();
+    if (! spec.isAttached())
+        return;
+
+    // A reload keeps what still belongs to the same note, and a clear of the blocks
+    // (Regenerate, a Resolution change, a span move) keeps the strips up, until each note is
+    // checked again.
+    if (audioProcessor.getChartVersion() != checkChartVersion || chartChecks.size() != notes.size())
+    {
+        remapChartChecks();
+        checkChartVersion = audioProcessor.getChartVersion();
+        checkPending      = true;
+        ++checkShownVersion;
+    }
+    if (spec.layoutVersion() != checkLayoutVersion)
+    {
+        for (auto& c : chartChecks)
+            c.dirty = true;
+        checkLayoutVersion = spec.layoutVersion();
+        checkPending       = true;
+    }
+    // Blocks arrived, or the cache went stale: an incomplete note may have more to read.
+    if (spec.version() != checkLastCacheVer)
+    {
+        checkLastCacheVer = spec.version();
+        checkPending      = true;
+    }
+
+    auto needsCheck = [&] (std::size_t i)
+    {
+        const auto& n = notes[i];
+        const auto& c = chartChecks[i];
+        if (n.isTalkie)
+            return false;   // spoken: there is no pitch to look for
+        return c.dirty || c.pitch != n.pitch || (! c.complete && c.cacheVer != spec.version());
+    };
+
+    // At least one note a frame however long it is, and REAPER priority stops there.
+    const double budgetSec = lastIsPlaying ? kCheckBudgetPlayingSec : kCheckBudgetStoppedSec;
+    const auto   endTicks  = juce::Time::getHighResolutionTicks()
+                           + juce::Time::secondsToHighResolutionTicks (budgetSec);
+    bool spent = false;
+    auto check = [&] (std::size_t i)
+    {
+        checkOneNote (i);
+        spent = reaperPriority || juce::Time::getHighResolutionTicks() >= endTicks;
+    };
+
+    // On screen first, through the drawing timeline and geometry visibleSpecBlocks uses. The
+    // drag preview lands here: the dragged note's pitch moved, so it is checked again at once.
+    if (const int w = lastHighwayArea.getWidth(); w > 0 && pixPerSec > 0.0f)
+    {
+        const double t     = drawTime();
+        const double left  = t - 0.3 * w / pixPerSec;
+        const double right = t + 0.7 * w / pixPerSec;
+        auto it = std::lower_bound (notes.begin(), notes.end(), left - kCheckOverlapLookbackSec,
+                                    [] (const NoteInfo& n, double v) { return n.startTime < v; });
+        for (; it != notes.end() && it->startTime < right && ! spent; ++it)
+        {
+            const auto i = (std::size_t) (it - notes.begin());
+            if (it->endTime > left && needsCheck (i))
+            {
+                check (i);
+                ++checkShownVersion;
+            }
+        }
+    }
+
+    // Then the rest of the song, resuming where the last frame stopped. A whole lap with
+    // budget to spare means nothing is left until something changes again.
+    if (checkPending && ! spent && ! notes.empty())
+    {
+        std::size_t scanned = 0;
+        for (; scanned < notes.size() && ! spent; ++scanned)
+        {
+            const auto i = (checkCursor + scanned) % notes.size();
+            if (needsCheck (i))
+                check (i);
+        }
+        checkCursor = (checkCursor + scanned) % notes.size();
+        if (! spent)
+            checkPending = false;
+    }
+}
+
+void RBVocalSingAudioProcessorEditor::checkOneNote (std::size_t i)
+{
+    const auto& spec = audioProcessor.spectrogram;
+    const auto& n    = audioProcessor.getChartNotes()[i];
+    auto&       c    = chartChecks[i];
+
+    collectCheckOthers (i);
+    c.complete = rbspeccheck::checkNote (n.startTime, n.endTime, (double) n.pitch,
+                                         checkOthers.data(), (int) checkOthers.size(),
+                                         [&spec] (int k) { return spec.block (k); },
+                                         rbspeccheck::Params {}, checkVerdicts);
+    c.pitch       = n.pitch;
+    c.dirty       = false;
+    c.cacheVer    = spec.version();
+    c.firstColumn = rbspeccheck::columnsForNote (n.startTime, n.endTime).first;
+    c.onsetColumns = rbspeccheck::onsetAllowanceColumns ((int) checkVerdicts.size(),
+                                                         rbspeccheck::Params {});
+    rbspeccheck::mergeRuns (checkVerdicts.data(), (int) checkVerdicts.size(), c.runs);
+    c.verdict = rbspeccheck::noteVerdict (checkVerdicts.data(), (int) checkVerdicts.size(),
+                                          rbspeccheck::Params {}, checkScratch);
+}
+
+void RBVocalSingAudioProcessorEditor::collectCheckOthers (std::size_t i)
+{
+    const auto& notes = audioProcessor.getChartNotes();
+    const auto& n     = notes[i];
+    checkOthers.clear();
+
+    auto consider = [&] (const NoteInfo& o)
+    {
+        if (o.part != n.part && ! o.isTalkie && o.startTime < n.endTime && o.endTime > n.startTime)
+            checkOthers.push_back ({ o.startTime, o.endTime, (double) o.pitch });
+    };
+
+    // Sorted by start: everything after the note's end starts too late, and anything long
+    // enough to reach it from further back than the lookback is not a sung note.
+    for (std::size_t j = i; j-- > 0 && notes[j].startTime > n.startTime - kCheckOverlapLookbackSec; )
+        consider (notes[j]);
+    for (std::size_t j = i + 1; j < notes.size() && notes[j].startTime < n.endTime; ++j)
+        consider (notes[j]);
+}
+
+void RBVocalSingAudioProcessorEditor::remapChartChecks()
+{
+    // The hit spans' tolerance (remapNoteHitSpans): REAPER's take rewrites drift the
+    // PPQ-to-time recompute by ULPs, so an unedited note is not bit-identical after a reload.
+    constexpr double kEps = 1e-4;
+
+    const auto& notes = audioProcessor.getChartNotes();
+    std::vector<NoteCheck> next (notes.size());
+
+    std::size_t j = 0;   // the old results are in start order too
+    for (std::size_t i = 0; i < notes.size(); ++i)
+    {
+        const auto& n = notes[i];
+        auto&       c = next[i];
+        c.startSec = n.startTime;
+        c.endSec   = n.endTime;
+        c.part     = n.part;
+
+        while (j < chartChecks.size() && chartChecks[j].startSec < n.startTime - kEps)
+            ++j;
+        for (std::size_t k = j; k < chartChecks.size() && chartChecks[k].startSec <= n.startTime + kEps; ++k)
+        {
+            auto& old = chartChecks[k];
+            if (old.pitch < 0 || old.part != n.part || std::abs (old.endSec - n.endTime) > kEps)
+                continue;
+
+            c.pitch       = old.pitch;
+            c.complete    = old.complete;
+            c.cacheVer    = old.cacheVer;
+            c.firstColumn = old.firstColumn;
+            c.onsetColumns = old.onsetColumns;
+            c.runs        = std::move (old.runs);
+            c.verdict     = old.verdict;
+            old.pitch     = -1;   // taken
+            break;
+        }
+        // dirty stays true either way: another part's edit moves this note's masks.
+    }
+    chartChecks = std::move (next);
+}
+
 void RBVocalSingAudioProcessorEditor::AttentionBadge::paint (juce::Graphics& g)
 {
     // The message-bar amber, so "!" here and an amber line there read as one family.
@@ -2903,6 +3126,10 @@ void RBVocalSingAudioProcessorEditor::onFrame()
     // displayPlayTime, so on-screen blocks are judged against this frame's drawn position.
     advanceSpectrogram();
 
+    // After the build step, so blocks that just arrived are read this frame. On-screen notes
+    // first, within its own small budget.
+    advanceChartCheck();
+
     // Accumulate note-hit coverage and the pitch trail against this frame's final
     // play time.
     updateNoteHits();
@@ -2972,12 +3199,15 @@ void RBVocalSingAudioProcessorEditor::onFrame()
     // Not a paint input: the badge is its own component and repaints when shown or hidden.
     // One "!" for both things the popup can fix: a heatmap out of date, and hidden notes.
     specBadge.setVisible (specState == SpecState::Stale || chartNotesHidden());
+    const auto checkView = chartCheckView();
 
     const bool changed = (displayPlayTime != lastPaintTime)
                       || (specState       != lastPaintSpecState)
                       || (specVisReady    != lastPaintSpecVisReady)
                       || (specStep        != lastPaintSpecStep)
                       || (specLayout      != lastPaintSpecLayout)
+                      || (checkView       != lastPaintCheckView)
+                      || (checkShownVersion != lastPaintCheckShown)
                       || (heldOctRatio    != lastPaintOctRatio)
                       || (heldOctDoubt    != lastPaintOctDoubt)
                       || (octChipVisible  != lastPaintOctVisible)
@@ -3001,6 +3231,8 @@ void RBVocalSingAudioProcessorEditor::onFrame()
         lastPaintSpecVisReady = specVisReady;
         lastPaintSpecStep     = specStep;
         lastPaintSpecLayout   = specLayout;
+        lastPaintCheckView    = checkView;
+        lastPaintCheckShown   = checkShownVersion;
         lastPaintPitch      = livePitch;
         lastPaintHeardPitch = heardPitch;
         lastPaintStateCount = lastStateCount;

@@ -363,7 +363,28 @@ private:
     juce::String  checkReadout;
     double        readoutTime  { -1.0 };
     std::uint32_t readoutShown { 0 };
+    std::uint32_t readoutAny   { 0 };
     bool          readoutOn    { false };
+    // Bumped when the readout's text changes: an idle-gate input, since the "[N left]" count
+    // moves as notes off screen are checked, which checkShownVersion does not follow.
+    std::uint32_t readoutTextVersion { 0 };
+    // Bumped by every note checked, on screen or off: what the remaining count follows.
+    std::uint32_t checkAnyVersion { 0 };
+
+    // The fix workflow, Solo mode only (harmony detection is not verified, and a lead-only stem
+    // would make every harmony note a stop). A note needs a fix when its readout is anything
+    // but a plain "ok" - a move, a bend, an octave, no voice or no sound; talkies and notes not
+    // analysed never do. Shift+Left / Shift+Right step the edit cursor to the previous / next
+    // one, wrapping while any are left.
+    bool noteNeedsFix (std::size_t i) const;
+    void stepToNoteToFix (bool forward);
+    // Where the last step sent the cursor, and from where: a second press before the poll has
+    // read the new cursor position steps on from the target, not from the old position.
+    double stepFrom   { -1.0 };
+    double stepTarget { -1.0 };
+    // A step lands this far inside the note, so the readout - which takes the note whose start
+    // is at or before the cursor - shows it, and the next step back skips it.
+    static constexpr double kStepInsideSec = 0.001;
 
     // A small slice of each frame, like the heatmap's reads: the check runs on REAPER's UI
     // thread (Performance lesson 11). Tighter while playing, when every frame also paints;
@@ -506,6 +527,7 @@ private:
     // Chart check: on-screen results changed (checkShownVersion), and the switch itself.
     std::uint32_t lastPaintCheckShown   { 0 };
     ChartCheckView lastPaintCheckView   { ChartCheckView::Off };
+    std::uint32_t lastPaintReadoutText  { 0 };
     // Octave-guard chip state. Its own gate inputs because they move independently of
     // pitch — a steady note can cross the doubt threshold without currentMidiFloat
     // changing at all, and the visibility deadline expires with nothing else changing, so

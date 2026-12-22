@@ -2145,6 +2145,20 @@ bool RBVocalSingAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
 
     if (! audioProcessor.reaperApi.isLoaded()) return false;
 
+    // Shift+Left / Shift+Right: the previous / next note the chart check says needs a fix.
+    // Shift beside the plain arrows' 5 s seek, so a press without it is a harmless seek, and
+    // REAPER's own Shift+arrows are nothing destructive either should the focus be there.
+    {
+        const auto m = key.getModifiers();
+        const int  code = key.getKeyCode();
+        if ((code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
+            && m.isShiftDown() && ! (m.isCtrlDown() || m.isAltDown() || m.isCommandDown()))
+        {
+            stepToNoteToFix (code == juce::KeyPress::rightKey);
+            return true;
+        }
+    }
+
     if (key == juce::KeyPress::leftKey)
     {
         if (audioProcessor.reaperApi.SetEditCurPos)
@@ -2655,6 +2669,7 @@ void RBVocalSingAudioProcessorEditor::checkOneNote (std::size_t i)
                                           rbspeccheck::Params {}, checkScratch);
     c.bend    = rbspeccheck::bendHint (checkVerdicts.data(), (int) checkVerdicts.size(),
                                        rbspeccheck::Params {}, checkScratch);
+    ++checkAnyVersion;
 }
 
 void RBVocalSingAudioProcessorEditor::collectCheckOthers (std::size_t i)
@@ -2692,12 +2707,20 @@ void RBVocalSingAudioProcessorEditor::updateCheckReadout()
 
     // While stopped the drawn time is the edit cursor: no calibration applies.
     const double t = drawTime();
-    if (readoutOn && t == readoutTime && checkShownVersion == readoutShown)
+    if (readoutOn && t == readoutTime && checkShownVersion == readoutShown && checkAnyVersion == readoutAny)
         return;
     readoutOn    = true;
     readoutTime  = t;
     readoutShown = checkShownVersion;
+    readoutAny   = checkAnyVersion;
+    const juce::String before = checkReadout;
     checkReadout.clear();
+    struct BumpIfChanged
+    {
+        ~BumpIfChanged() { if (self.checkReadout != was) ++self.readoutTextVersion; }
+        RBVocalSingAudioProcessorEditor& self;
+        const juce::String& was;
+    } bump { *this, before };
 
     const auto& notes = audioProcessor.getChartNotes();
     if (chartChecks.size() != notes.size())
@@ -2759,6 +2782,120 @@ void RBVocalSingAudioProcessorEditor::updateCheckReadout()
             checkReadout << "  |  ";
         checkReadout << kPartNames[part] << " " << noteNameFor (under[part]->pitch) << ": " << what;
     }
+
+    // The fix workflow's count: "[3/17 to check]" on a flagged note (its place among them in
+    // song order, so a wrap shows where it landed), "[17 to check]" anywhere else. "To check",
+    // not "left" or "errors": the user may trust their ear over the audio and never fix one,
+    // and the readout also shows for a note reached by clicking or the 5 s jumps.
+    if (checkReadout.isNotEmpty() && ! harmoniesMode())
+    {
+        const auto here = under[0] != nullptr ? (std::size_t) (under[0] - notes.data())
+                                              : notes.size();
+        int total = 0, position = 0;
+        for (std::size_t i = 0; i < notes.size(); ++i)
+        {
+            if (! noteNeedsFix (i))
+                continue;
+            ++total;
+            if (i == here)
+                position = total;
+        }
+        if (position > 0)
+            checkReadout << "  [" << position << "/" << total << " to check]";
+        else if (total > 0)
+            checkReadout << "  [" << total << " to check]";
+    }
+}
+
+bool RBVocalSingAudioProcessorEditor::noteNeedsFix (std::size_t i) const
+{
+    const auto& notes = audioProcessor.getChartNotes();
+    if (i >= notes.size() || chartChecks.size() != notes.size())
+        return false;
+    const auto& n = notes[i];
+    if (n.isTalkie || n.part != VocalPart::Main)
+        return false;
+
+    const auto& c = chartChecks[i];
+    switch (c.verdict.state)
+    {
+        case rbspeccheck::State::Found:    return c.bend.where != rbspeccheck::BendHint::Where::None;
+        case rbspeccheck::State::Off:
+        case rbspeccheck::State::Octave:
+        case rbspeccheck::State::NotFound:
+        case rbspeccheck::State::Silent:   return true;
+        default:                           return false;   // not analysed yet
+    }
+}
+
+void RBVocalSingAudioProcessorEditor::stepToNoteToFix (bool forward)
+{
+    auto& api = audioProcessor.reaperApi;
+    if (! api.SetEditCurPos)
+        return;
+
+    if (harmoniesMode())
+    {
+        flashMsg ("Stepping through notes to fix works in Solo mode only");
+        return;
+    }
+    if (! chartCheckOn())
+    {
+        flashMsg ("No chart check to find notes to fix - show the spectrogram and turn on Check chart");
+        return;
+    }
+    if (chartNotesHidden())
+    {
+        flashMsg ("Chart notes are hidden - press H to show them");
+        return;
+    }
+
+    const auto& notes = audioProcessor.getChartNotes();
+    bool anyChecked = false, anyPending = false;
+    if (chartChecks.size() == notes.size())
+        for (std::size_t i = 0; i < notes.size(); ++i)
+            if (! notes[i].isTalkie && notes[i].part == VocalPart::Main)
+                (chartChecks[i].verdict.state == rbspeccheck::State::Unknown ? anyPending : anyChecked) = true;
+    if (! anyChecked)
+    {
+        flashMsg ("Spectrogram not built yet - no notes checked to find fixes in");
+        return;
+    }
+
+    // A second press before the poll has read the new cursor steps on from where the first
+    // one went.
+    const double from = (stepTarget >= 0.0 && cachedPlayTime == stepFrom) ? stepTarget : cachedPlayTime;
+
+    // Sorted by start. Forward: the first note starting after the cursor; a step lands just
+    // inside its note, so that note is behind the cursor. Back: the last starting before the
+    // landing point of the note the cursor is in, so that note is skipped. Wrap when none.
+    std::size_t found = notes.size(), first = notes.size(), last = notes.size();
+    for (std::size_t i = 0; i < notes.size(); ++i)
+    {
+        if (! noteNeedsFix (i))
+            continue;
+        if (first == notes.size())
+            first = i;
+        last = i;
+        const double start = notes[i].startTime;
+        if (forward && start > from && found == notes.size())
+            found = i;
+        if (! forward && start < from - 2.0 * kStepInsideSec)
+            found = i;
+    }
+    if (first == notes.size())
+    {
+        const bool building = anyPending || spectrogramState() == SpecState::Building;
+        flashMsg (building ? "Nothing to fix so far - spectrogram still building"
+                           : "All notes ok, nothing to fix");
+        return;
+    }
+    if (found == notes.size())
+        found = forward ? first : last;
+
+    stepFrom   = cachedPlayTime;
+    stepTarget = notes[found].startTime + kStepInsideSec;
+    api.SetEditCurPos (stepTarget, true, true);
 }
 
 void RBVocalSingAudioProcessorEditor::remapChartChecks()
@@ -3306,6 +3443,7 @@ void RBVocalSingAudioProcessorEditor::onFrame()
                       || (specLayout      != lastPaintSpecLayout)
                       || (checkView       != lastPaintCheckView)
                       || (checkShownVersion != lastPaintCheckShown)
+                      || (readoutTextVersion != lastPaintReadoutText)
                       || (heldOctRatio    != lastPaintOctRatio)
                       || (heldOctDoubt    != lastPaintOctDoubt)
                       || (octChipVisible  != lastPaintOctVisible)
@@ -3331,6 +3469,7 @@ void RBVocalSingAudioProcessorEditor::onFrame()
         lastPaintSpecLayout   = specLayout;
         lastPaintCheckView    = checkView;
         lastPaintCheckShown   = checkShownVersion;
+        lastPaintReadoutText  = readoutTextVersion;
         lastPaintPitch      = livePitch;
         lastPaintHeardPitch = heardPitch;
         lastPaintStateCount = lastStateCount;

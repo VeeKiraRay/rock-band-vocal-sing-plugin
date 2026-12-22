@@ -492,7 +492,80 @@ TEST_CASE ("chartloader solo: missing PART VOCALS track reports status with trac
     REQUIRE (proc.chartStatus.contains ("PART DRUMS"));
 }
 
+TEST_CASE ("chartloader solo: only a track named exactly PART VOCALS is read", "[chartloader][solo]")
+{
+    RBVocalSingAudioProcessor proc;
+    proc.vocalMode.store ((int) VocalMode::Solo, std::memory_order_relaxed);
+
+    // A reference copy listed above the real track must never be the one read (with Allow
+    // edits on, it would be the one changed).
+    juce::MidiMessageSequence copy, real;
+    addNote (copy, 1.0, 1.5, 50);
+    addNote (real, 1.0, 1.5, 60);
+
+    juce::TemporaryFile tempFile (".mid");
+    auto file = writeMidiFixture (tempFile, { { "PART VOCALS ref", copy },
+                                              { "OLD PART VOCALS", copy },
+                                              { " part vocals ", real } });   // case and spaces ignored
+    proc.loadMidiFile (file);
+
+    REQUIRE (proc.getChartNotes().size() == 1);
+    CHECK (proc.getChartNotes()[0].pitch == 60);
+
+    // With only the copies, nothing loads.
+    juce::TemporaryFile tempFile2 (".mid");
+    auto file2 = writeMidiFixture (tempFile2, { { "PART VOCALS ref", copy } });
+    proc.loadMidiFile (file2);
+    CHECK (proc.getChartNotes().empty());
+    CHECK (proc.chartStatus.contains ("No 'PART VOCALS' track found"));
+}
+
+TEST_CASE ("chartloader solo: only a track named exactly EVENTS gives the [end] marker",
+           "[chartloader][solo]")
+{
+    RBVocalSingAudioProcessor proc;
+    proc.vocalMode.store ((int) VocalMode::Solo, std::memory_order_relaxed);
+
+    juce::MidiMessageSequence vocals, wrong, events;
+    addNote (vocals, 1.0, 1.5, 60);
+    addEndMarker (wrong, 9.0);
+    addEndMarker (events, 5.0);
+
+    juce::TemporaryFile tempFile (".mid");
+    auto file = writeMidiFixture (tempFile, { { "PART VOCALS", vocals },
+                                              { "VENUE EVENTS", wrong },
+                                              { "EVENTS", events } });
+    proc.loadMidiFile (file);
+
+    CHECK (proc.songEndTime == Catch::Approx (5.0).margin (0.002));
+}
+
 // ─── Harmonies fixture cases ───────────────────────────────────────────────────
+
+TEST_CASE ("chartloader harmonies: HARM10 does not claim the HARM1 slot", "[chartloader][harmonies]")
+{
+    RBVocalSingAudioProcessor proc;
+    proc.vocalMode.store ((int) VocalMode::Harmonies, std::memory_order_relaxed);
+
+    juce::MidiMessageSequence wrong, harm1, harm2;
+    addNote (wrong, 1.0, 1.5, 50);
+    addNote (harm1, 1.0, 1.5, 60);
+    addNote (harm2, 2.0, 2.5, 64);
+
+    juce::TemporaryFile tempFile (".mid");
+    auto file = writeMidiFixture (tempFile, { { "HARM10", wrong },
+                                              { "HARM1 backup", wrong },
+                                              { "HARM1", harm1 },
+                                              { "HARM2", harm2 } });
+    proc.loadMidiFile (file);
+
+    const auto& notes = proc.getChartNotes();
+    REQUIRE (notes.size() == 2);
+    CHECK (notes[0].part == VocalPart::Main);
+    CHECK (notes[0].pitch == 60);
+    CHECK (notes[1].part == VocalPart::Harm2);
+    CHECK (notes[1].pitch == 64);
+}
 
 TEST_CASE ("chartloader harmonies: notes tagged with the correct VocalPart", "[chartloader][harmonies]")
 {

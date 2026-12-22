@@ -57,6 +57,16 @@ static juce::String decodeMidiText (const char* bytes, int len)
     return juce::String::fromUTF8 ((const char*) utf8.getData(), (int) utf8.getDataSize());
 }
 
+// ─── Track-name matching ──────────────────────────────────────────────────────
+// Both loaders pick their tracks by the whole name, ignoring case and surrounding spaces, so
+// "HARM10" is not HARM1 and a reference copy such as "PART VOCALS ref" is never read - with
+// Allow edits on, it would be the take that gets changed.
+
+static bool trackNameIs (const juce::String& name, const char* wanted)
+{
+    return name.trim().equalsIgnoreCase (wanted);
+}
+
 // ─── Phrase separator builder ─────────────────────────────────────────────────
 // Precomputes one or two vertical-line times per phrase gap, matching the timing
 // logic used by the static lyric strip's phrase-switch display start.
@@ -341,15 +351,15 @@ void RBVocalSingAudioProcessor::readChartFromReaper()
 
         if (harmonies)
         {
-            if (name.contains ("HARM1") && mainTrack  == nullptr) mainTrack  = track;
-            if (name.contains ("HARM2") && harm2Track == nullptr) harm2Track = track;
-            if (name.contains ("HARM3") && harm3Track == nullptr) harm3Track = track;
+            if (trackNameIs (name, "HARM1") && mainTrack  == nullptr) mainTrack  = track;
+            if (trackNameIs (name, "HARM2") && harm2Track == nullptr) harm2Track = track;
+            if (trackNameIs (name, "HARM3") && harm3Track == nullptr) harm3Track = track;
         }
-        else if (name.contains ("PART VOCALS") && mainTrack == nullptr)
+        else if (trackNameIs (name, "PART VOCALS") && mainTrack == nullptr)
         {
             mainTrack = track;
         }
-        if (name.contains ("EVENTS") && eventsTrack == nullptr)
+        if (trackNameIs (name, "EVENTS") && eventsTrack == nullptr)
             eventsTrack = track;
     }
 
@@ -605,15 +615,15 @@ void RBVocalSingAudioProcessor::loadMidiFile (const juce::File& file)
                 trackNames.add ("  [" + juce::String (t) + "] " + (name.isEmpty() ? "(unnamed)" : name));
                 if (harmonies)
                 {
-                    if (name.contains ("HARM1") && mainIdx  < 0) mainIdx  = t;
-                    if (name.contains ("HARM2") && harm2Idx < 0) harm2Idx = t;
-                    if (name.contains ("HARM3") && harm3Idx < 0) harm3Idx = t;
+                    if (trackNameIs (name, "HARM1") && mainIdx  < 0) mainIdx  = t;
+                    if (trackNameIs (name, "HARM2") && harm2Idx < 0) harm2Idx = t;
+                    if (trackNameIs (name, "HARM3") && harm3Idx < 0) harm3Idx = t;
                 }
-                else if (name.contains ("PART VOCALS") && mainIdx < 0)
+                else if (trackNameIs (name, "PART VOCALS") && mainIdx < 0)
                 {
                     mainIdx = t;
                 }
-                if (name.contains ("EVENTS") && eventsIdx < 0)
+                if (trackNameIs (name, "EVENTS") && eventsIdx < 0)
                     eventsIdx = t;
                 break;
             }

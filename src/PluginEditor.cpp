@@ -2270,6 +2270,7 @@ void RBVocalSingAudioProcessorEditor::startStemSweep()
 
     sweepPos = sweepStart;
     sweepTrail.clear();
+    sweepHops.clear();
 
     sweepDetector.prepare (rate);
 
@@ -2325,6 +2326,9 @@ void RBVocalSingAudioProcessorEditor::advanceStemSweep()
                 const double t = std::max (0.0, chunkStart + (double) i / rate
                                                     - sweepDetector.windowCentreSeconds());
 
+                // Every hop, as processBlock queues it for a played pass to score.
+                sweepHops.push_back ({ t, hop.midiFloat, hop.aboveGate });
+
                 if (hop.aboveGate && hop.midiFloat >= 0.0f)
                     sweepTrail.push_back ({ t, hop.midiFloat, hop.octaveRatio, hop.octaveDoubt });
                 else if (! sweepTrail.empty() && sweepTrail.back().pitch >= 0.0f)
@@ -2362,6 +2366,12 @@ void RBVocalSingAudioProcessorEditor::finishStemSweep()
     pitchTrail = std::move (sweepTrail);
     sweepTrail.clear();
 
+    // And the gold with it, scored as a played pass of the stem would score it, so the whole
+    // song reads MPM beside the chart check with nothing played. Like the trail, it stays
+    // while stopped and is replaced when play starts a new pass.
+    scoreSweep();
+    sweepHops.clear();
+
     size_t voiced = 0;
     for (const auto& s : pitchTrail)
         if (s.pitch >= 0.0f) ++voiced;
@@ -2381,6 +2391,7 @@ void RBVocalSingAudioProcessorEditor::cancelStemSweep()
     sweepActive = false;
     sweepPct    = 0;
     sweepTrail.clear();          // a half-swept trail is not a take
+    sweepHops.clear();           // nor half-swept gold
     flashMsg ("Stem analysis cancelled.");
 }
 

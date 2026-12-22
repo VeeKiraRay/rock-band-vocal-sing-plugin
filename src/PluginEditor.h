@@ -40,6 +40,31 @@ private:
     // frame. Body in PluginEditorHighway.cpp next to the scoring helpers it shares
     // with the traffic light.
     void updateNoteHits  ();
+
+    // A pass's scoring state: its last hop's detection-timeline time, pitch and gate state.
+    // Scoring runs hop to hop - each hop's state holds from its own time until the next
+    // hop's - so this carries the open interval across frames. lastT < 0 = no hop yet (the
+    // first hop of a pass opens an interval rather than closing one). A played pass keeps
+    // one (liveScoring); each Analyse stem sweep scores with its own.
+    struct HopScoring
+    {
+        double lastT      { -1.0 };
+        float  lastMidiF  { -1.0f };
+        bool   lastVoiced { false };
+    };
+    // The one scoring rule, shared by a played pass (updateNoteHits) and Analyse stem
+    // (scoreSweep), so a sweep's gold is a played pass's: scores one hop - closes the
+    // interval the pass's previous hop opened onto the note and slide spans, and counts a
+    // percussion tap at this hop. hopT on the detection timeline. Bodies in
+    // PluginEditorHighway.cpp, next to updateNoteHits.
+    void scoreHop (HopScoring& st, double hopT, float midiF, bool voiced);
+    void scoreInterval (double segStart, double segEnd, bool segVoiced, float segMidiF);
+    // Percussion windows that closed without a tap, up to resolveTo (detection timeline)
+    // and past percResolvedUpTo, become misses.
+    void resolvePercussion (double resolveTo);
+    // Brings the hit spans, slides and percussion results in line with a reloaded chart
+    // (by identity, so only edited notes lose their gold). A no-op when it already is.
+    void syncHitsToChart();
     // Re-aligns noteHitSpans to a freshly reloaded chart by note identity (see
     // noteHitKeys) instead of clearing — only actually-changed notes lose their gold.
     void remapNoteHitSpans ();
@@ -183,6 +208,8 @@ private:
     void advanceStemSweep();
     void cancelStemSweep();
     void finishStemSweep();
+    // Replaces the gold with the finished sweep's, scored by the played pass's rule.
+    void scoreSweep();
 
     bool   sweepActive { false };
     int    sweepPct    { 0 };     // 0..99 progress, shown in the message bar and the popup
@@ -191,6 +218,16 @@ private:
     double sweepEnd    { 0.0 };   // project seconds: clamped against songEndTime
     rbpitch::Detector        sweepDetector;   // a third instance, independent of both others
     std::vector<TrailSample> sweepTrail;      // swapped into pitchTrail on completion
+    // Every hop of the sweep as a played pass would score it: raw time, the published pitch
+    // (held through the detector's hold decay, as live gold counts it) and the gate. Scored
+    // into the gold on completion; a cancelled sweep leaves the gold alone, like the trail.
+    struct SweptHop
+    {
+        double time;
+        float  midiF;
+        bool   voiced;
+    };
+    std::vector<SweptHop> sweepHops;
     std::vector<float>       sweepScratch;
 
     static constexpr int    kSweepChunk     = 8192;   // samples read per accessor call
@@ -643,13 +680,8 @@ private:
     // Reusable scratch buffer for draining audioProcessor's per-hop pitch queue
     // in updateNoteHits() — reused every frame to avoid per-frame allocation.
     std::vector<RBVocalSingAudioProcessor::HopSample> hopScratch;
-    // The last processed hop: its detection-timeline time, pitch and gate state. Scoring
-    // runs hop to hop - each hop's state holds from its own time until the next hop's -
-    // so these carry the open interval across frame boundaries. lastHopT < 0 = no hop yet
-    // this pass (the first hop of a pass opens an interval rather than closing one).
-    double lastHopT      { -1.0 };
-    float  lastHopMidiF  { -1.0f };
-    bool   lastHopVoiced { false };
+    // The played pass's scoring state (HopScoring).
+    HopScoring liveScoring;
     // Longest interval one hop's estimate may cover. Hops are ~10.7 ms apart; this only
     // matters if the stream has a hole (a stalled UI overflowing the hop queue).
     static constexpr double kMaxHopGapSec = 0.05;

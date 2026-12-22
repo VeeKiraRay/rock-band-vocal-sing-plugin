@@ -1328,7 +1328,7 @@ RBVocalSingAudioProcessorEditor::heardDetection() const
 // short-note hit-tracking investigation, bug #3).
 //
 // Every drained hop is used, on its own timestamp: each hop's pitch holds from its
-// time until the next hop's (lastHop* carries the open interval across frames). The
+// time until the next hop's (liveScoring carries the open interval across frames). The
 // frame clock decides only *whether* to score (playing, no discontinuity), never
 // *which* hops count. It used to clip scoring to the frame's [t0, t] and skip any hop
 // dated at or before t0 as "already accounted for" - but no hop is ever seen twice,
@@ -1369,19 +1369,7 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
         }
     }
 
-    const auto& notes = audioProcessor.getChartNotes();
-    const auto& perc  = audioProcessor.getChartPercussion();
-
-    // A chart reload is not a time discontinuity and must not wipe the review state
-    // — remap the spans onto the reloaded note list by identity instead (only
-    // actually-changed notes lose their gold; the trail references no notes at all).
-    if (audioProcessor.getChartVersion() != noteHitVersion)
-    {
-        noteHitVersion = audioProcessor.getChartVersion();
-        rebuildSlides();        // first: the remap keys each slide on its new predecessor
-        remapNoteHitSpans();
-        remapPercHits();
-    }
+    syncHitsToChart();
 
     // Hop timestamps arrive from the audio thread as raw project time. Everything in this
     // function — t, t0, hopT — is the *detection* timeline (detectionOffsetSec), which
@@ -1435,9 +1423,7 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
             h = {};
         percResolvedUpTo = t0;  // the new pass starts here; earlier windows stay pending
         pitchTrail.clear();
-        lastHopT      = -1.0;
-        lastHopMidiF  = -1.0f;
-        lastHopVoiced = false;
+        liveScoring = {};
     }
 
     // Degenerate-session guard (~19 min of continuous singing at one sample per hop,
@@ -1446,111 +1432,15 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
         pitchTrail.erase (pitchTrail.begin(),
                           pitchTrail.begin() + (std::ptrdiff_t) (pitchTrail.size() / 2));
 
-    // Look-back once for the whole frame — note times don't change mid-frame, so every
-    // hop-to-hop interval below reuses this same starting point. The earliest interval
-    // starts at the carried hop, or at the first drained one, which can sit well before
-    // t0 (see the header comment).
-    double scanFrom = t0;
-    if (lastHopT >= 0.0)      scanFrom = std::min (scanFrom, lastHopT);
-    if (! hopScratch.empty()) scanFrom = std::min (scanFrom, hopScratch.front().time - calibSec);
-
-    auto itStart = std::lower_bound (notes.begin(), notes.end(), scanFrom - kNoteLookback,
-        [] (const NoteInfo& n, double v) { return n.startTime < v; });
-    while (itStart != notes.begin())
-    {
-        const auto prev = std::prev (itStart);
-        if (prev->endTime <= scanFrom) break;
-        itStart = prev;
-    }
-
-    // Scores one [segStart, segEnd) hop-to-hop interval — same windowed scan as the
-    // traffic light, but per interval instead of per frame.
-    auto scoreSegment = [&] (double segStart, double segEnd, bool segVoiced, float segMidiF)
-    {
-        if (segEnd <= segStart) return;
-
-        const float scoringPitch = scoringPitchFor (segMidiF, octaveWrap,
-                                                    audioProcessor.chartMinPitch,
-                                                    audioProcessor.chartMaxPitch,
-                                                    audioProcessor.getPitchClassCandidates());
-
-        for (auto it = itStart; it != notes.end(); ++it)
-        {
-            const auto& n = *it;
-            if (n.startTime > segEnd) break;
-            if (n.endTime <= segStart) continue;
-
-            const bool hit = n.isTalkie
-                                 ? segVoiced
-                                 : (scoringPitch >= 0.0f
-                                    && std::abs (scoringPitch - (float) n.pitch) * 100.0f
-                                           <= (float) pitchTolCents);
-            if (! hit) continue;
-
-            const double s = std::max (segStart, n.startTime);
-            const double e = std::min (segEnd,   n.endTime);
-            if (e <= s) continue;
-
-            auto& spans = noteHitSpans[(size_t) (it - notes.begin())];
-            if (! spans.empty() && s <= spans.back().second + 1e-3)
-                spans.back().second = std::max (spans.back().second, e);
-            else
-                spans.emplace_back (s, e);
-        }
-
-        // Slide connectors: the gaps between a note and its "+" note, which the loop above
-        // never sees because no note covers them. Scored against the line the diagonal
-        // draws, with the same tolerance plus the detector-lag allowance (SlideHits.h). `slides` is sorted by gap end; no gap is longer
-        // than slideMaxGap, so once a gap ends that far past segEnd, none can reach back.
-        auto sit = std::partition_point (slides.begin(), slides.end(),
-            [segStart] (const SlideRef& sr) { return sr.gap.end <= segStart; });
-        for (; sit != slides.end() && sit->gap.end - slideMaxGap <= segEnd; ++sit)
-        {
-            if (sit->noteIdx >= slideHitSpans.size()) continue;
-            const auto r = rbslide::hitInterval (sit->gap, segStart, segEnd, scoringPitch,
-                                                 (float) pitchTolCents / 100.0f,
-                                                 rbslide::kDetectLagSec,
-                                                 rbslide::kMaxLagAllowanceSt);
-            if (! r) continue;
-
-            auto& spans = slideHitSpans[sit->noteIdx];
-            if (! spans.empty() && r->first <= spans.back().second + 1e-3)
-                spans.back().second = std::max (spans.back().second, r->second);
-            else
-                spans.emplace_back (r->first, r->second);
-        }
-    };
-
     for (const auto& hop : hopScratch)
     {
-        const double hopT = hop.time - calibSec;
-
-        // Two timelines, two ordering checks. Scoring runs on hopT (calibrated), which
-        // steps backwards when the Input calib - or, with Live-mic used, the Output calib -
-        // is raised mid-pass: a hop that does not move forward there is not scored, so no
-        // interval runs backwards and no tap is dated before the last one. The trail runs
-        // on raw hop.time, which no calibration touches; its own check only guards the
-        // start of a project, where several hops are clamped to time 0 and the take
-        // segmenter needs strictly ascending samples. Either way the hop's state is taken
-        // below, so the next interval starts from the right pitch.
-        const bool scoreable = lastHopT < 0.0 || hopT > lastHopT;
-
-        // Percussion: a tap is the gate opening, i.e. this hop open while the previous one
-        // was closed. `voiced` is the raw RMS gate, not "pitch found", so an unpitched mic
-        // tap counts. A tap carries its own timestamp; first tap in a window wins.
-        if (scoreable && rbperc::isTap (lastHopVoiced, hop.voiced))
-        {
-            const int pi = rbperc::noteAt (perc, hopT);
-            if (pi >= 0 && (size_t) pi < percHits.size()
-                && percHits[(size_t) pi].result == rbperc::Result::Pending)
-                percHits[(size_t) pi] = { rbperc::Result::Hit, hopT };
-        }
-
         // Trail capture (skipped when the Pitch Trail setting is off): one sample per
         // hop. A held MIDI estimate after the RMS gate has closed is a live-display
         // convenience, not evidence for a saved take, so it adds a gap marker instead.
         // Stored at the raw hop time — drawHighway applies the calibration, and the take
         // export wants true project time so its MIDI lines up with the audio waveform.
+        // Its ordering check only guards the start of a project, where several hops are
+        // clamped to time 0 and the take segmenter needs strictly ascending samples.
         if (pitchTrailOn && (pitchTrail.empty() || hop.time > pitchTrail.back().time))
         {
             if (hop.voiced && hop.midiFloat >= 0.0f)
@@ -1560,38 +1450,179 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
                 pitchTrail.push_back ({ hop.time, -1.0f });
         }
 
-        // Close the interval the previous hop opened. Capped, so a hole in the hop stream
-        // - or the forward jump a lowered calibration makes - cannot stretch one estimate
-        // across it.
-        if (scoreable)
-        {
-            if (lastHopT >= 0.0)
-                scoreSegment (lastHopT, std::min (hopT, lastHopT + kMaxHopGapSec),
-                              lastHopVoiced, lastHopMidiF);
-            lastHopT = hopT;
-        }
-
-        lastHopMidiF  = hop.midiFloat;
-        lastHopVoiced = hop.voiced;
+        scoreHop (liveScoring, hop.time - calibSec, hop.midiFloat, hop.voiced);
     }
 
-    // Percussion windows that closed without a tap are misses - decided kResolveLagSec
-    // late, because a hop can reach us well after the frame whose time it falls in (see
-    // the tap check above), and a tap at the end of a window must still be able to land.
-    // Only windows past percResolvedUpTo: a seek past a note is a discontinuity, which
-    // moves that mark, and must leave the note pending rather than call it missed.
+    // Decided kResolveLagSec late, because a hop can reach us well after the frame whose
+    // time it falls in, and a tap at the end of a window must still be able to land.
+    resolvePercussion (t - rbperc::kResolveLagSec);
+}
+
+void RBVocalSingAudioProcessorEditor::syncHitsToChart()
+{
+    // A chart reload is not a time discontinuity and must not wipe the review state
+    // — remap the spans onto the reloaded note list by identity instead (only
+    // actually-changed notes lose their gold; the trail references no notes at all).
+    if (audioProcessor.getChartVersion() == noteHitVersion)
+        return;
+    noteHitVersion = audioProcessor.getChartVersion();
+    rebuildSlides();        // first: the remap keys each slide on its new predecessor
+    remapNoteHitSpans();
+    remapPercHits();
+}
+
+void RBVocalSingAudioProcessorEditor::scoreHop (HopScoring& st, double hopT, float midiF, bool voiced)
+{
+    // A hop that does not move forward is not scored, so no interval runs backwards and no
+    // tap is dated before the last one: hopT steps backwards when the Input calib - or, with
+    // Live-mic used, the Output calib - is raised mid-pass. Its state is taken either way,
+    // so the next interval starts from the right pitch.
+    const bool scoreable = st.lastT < 0.0 || hopT > st.lastT;
+
+    // Percussion: a tap is the gate opening, i.e. this hop open while the previous one was
+    // closed. `voiced` is the raw RMS gate, not "pitch found", so an unpitched mic tap
+    // counts. A tap carries its own timestamp; first tap in a window wins.
+    if (scoreable && rbperc::isTap (st.lastVoiced, voiced))
     {
-        const double resolveTo = t - rbperc::kResolveLagSec;
-        auto pit = std::partition_point (perc.begin(), perc.end(),
-            [this] (const PercussionNote& p) { return p.window.hi <= percResolvedUpTo; });
-        for (; pit != perc.end() && pit->window.hi <= resolveTo; ++pit)
-        {
-            const auto pi = (size_t) (pit - perc.begin());
-            if (pi < percHits.size() && percHits[pi].result == rbperc::Result::Pending)
-                percHits[pi].result = rbperc::Result::Miss;
-        }
-        percResolvedUpTo = std::max (percResolvedUpTo, resolveTo);
+        const auto& perc = audioProcessor.getChartPercussion();
+        const int   pi   = rbperc::noteAt (perc, hopT);
+        if (pi >= 0 && (size_t) pi < percHits.size()
+            && percHits[(size_t) pi].result == rbperc::Result::Pending)
+            percHits[(size_t) pi] = { rbperc::Result::Hit, hopT };
     }
+
+    // Close the interval the previous hop opened. Capped, so a hole in the hop stream - or
+    // the forward jump a lowered calibration makes - cannot stretch one estimate across it.
+    if (scoreable)
+    {
+        if (st.lastT >= 0.0)
+            scoreInterval (st.lastT, std::min (hopT, st.lastT + kMaxHopGapSec),
+                           st.lastVoiced, st.lastMidiF);
+        st.lastT = hopT;
+    }
+
+    st.lastMidiF  = midiF;
+    st.lastVoiced = voiced;
+}
+
+// Scores one [segStart, segEnd) hop-to-hop interval — same windowed scan as the traffic
+// light, but per interval instead of per frame.
+void RBVocalSingAudioProcessorEditor::scoreInterval (double segStart, double segEnd,
+                                                     bool segVoiced, float segMidiF)
+{
+    if (segEnd <= segStart) return;
+
+    const auto& notes = audioProcessor.getChartNotes();
+
+    // The first note that can reach segStart: notes are sorted by start, and none is longer
+    // than kNoteLookback.
+    auto itStart = std::lower_bound (notes.begin(), notes.end(), segStart - kNoteLookback,
+        [] (const NoteInfo& n, double v) { return n.startTime < v; });
+    while (itStart != notes.begin())
+    {
+        const auto prev = std::prev (itStart);
+        if (prev->endTime <= segStart) break;
+        itStart = prev;
+    }
+
+    const float scoringPitch = scoringPitchFor (segMidiF, octaveWrap,
+                                                audioProcessor.chartMinPitch,
+                                                audioProcessor.chartMaxPitch,
+                                                audioProcessor.getPitchClassCandidates());
+
+    for (auto it = itStart; it != notes.end(); ++it)
+    {
+        const auto& n = *it;
+        if (n.startTime > segEnd) break;
+        if (n.endTime <= segStart) continue;
+
+        const bool hit = n.isTalkie
+                             ? segVoiced
+                             : (scoringPitch >= 0.0f
+                                && std::abs (scoringPitch - (float) n.pitch) * 100.0f
+                                       <= (float) pitchTolCents);
+        if (! hit) continue;
+
+        const double hs = std::max (segStart, n.startTime);
+        const double he = std::min (segEnd,   n.endTime);
+        if (he <= hs) continue;
+
+        const auto idx = (size_t) (it - notes.begin());
+        if (idx >= noteHitSpans.size()) continue;
+        auto& spans = noteHitSpans[idx];
+        if (! spans.empty() && hs <= spans.back().second + 1e-3)
+            spans.back().second = std::max (spans.back().second, he);
+        else
+            spans.emplace_back (hs, he);
+    }
+
+    // Slide connectors: the gaps between a note and its "+" note, which the loop above
+    // never sees because no note covers them. Scored against the line the diagonal draws,
+    // with the same tolerance plus the detector-lag allowance (SlideHits.h). `slides` is
+    // sorted by gap end; no gap is longer than slideMaxGap, so once a gap ends that far past
+    // segEnd, none can reach back.
+    auto sit = std::partition_point (slides.begin(), slides.end(),
+        [segStart] (const SlideRef& sr) { return sr.gap.end <= segStart; });
+    for (; sit != slides.end() && sit->gap.end - slideMaxGap <= segEnd; ++sit)
+    {
+        if (sit->noteIdx >= slideHitSpans.size()) continue;
+        const auto r = rbslide::hitInterval (sit->gap, segStart, segEnd, scoringPitch,
+                                             (float) pitchTolCents / 100.0f,
+                                             rbslide::kDetectLagSec,
+                                             rbslide::kMaxLagAllowanceSt);
+        if (! r) continue;
+
+        auto& spans = slideHitSpans[sit->noteIdx];
+        if (! spans.empty() && r->first <= spans.back().second + 1e-3)
+            spans.back().second = std::max (spans.back().second, r->second);
+        else
+            spans.emplace_back (r->first, r->second);
+    }
+}
+
+void RBVocalSingAudioProcessorEditor::resolvePercussion (double resolveTo)
+{
+    // Only windows past percResolvedUpTo: a seek past a note is a discontinuity, which moves
+    // that mark, and must leave the note pending rather than call it missed.
+    const auto& perc = audioProcessor.getChartPercussion();
+    auto pit = std::partition_point (perc.begin(), perc.end(),
+        [this] (const PercussionNote& p) { return p.window.hi <= percResolvedUpTo; });
+    for (; pit != perc.end() && pit->window.hi <= resolveTo; ++pit)
+    {
+        const auto pi = (size_t) (pit - perc.begin());
+        if (pi < percHits.size() && percHits[pi].result == rbperc::Result::Pending)
+            percHits[pi].result = rbperc::Result::Miss;
+    }
+    percResolvedUpTo = std::max (percResolvedUpTo, resolveTo);
+}
+
+void RBVocalSingAudioProcessorEditor::scoreSweep()
+{
+    // The gold the sweep replaces, as a new played pass does: everything scored before, and
+    // anything a seek left pending.
+    syncHitsToChart();
+    for (auto& spans : noteHitSpans)
+        spans.clear();
+    for (auto& spans : slideHitSpans)
+        spans.clear();
+    for (auto& h : percHits)
+        h = {};
+    percResolvedUpTo = -1.0;
+
+    // On the detection timeline exactly as a played pass of this stem on this instance would
+    // be: detectionOffsetSec() is the same shift the drawn trail takes, so gold and trail stay
+    // together. With Live-mic used off - the right setting for a stem - that is Input calib
+    // alone, which belongs here: it covers the detector's own lateness, which a sweep has
+    // identically.
+    const double calibSec = detectionOffsetSec();
+    HopScoring   st;
+    for (const auto& h : sweepHops)
+        scoreHop (st, h.time - calibSec, h.midiF, h.voiced);
+
+    // Every window up to the last hop was heard: one without a tap is a miss. Windows before
+    // the stem starts too - a played pass from the top would hear silence there.
+    if (st.lastT >= 0.0)
+        resolvePercussion (st.lastT);
 }
 
 // Re-aligns percHits to a freshly reloaded chart, matching on start time — a percussion

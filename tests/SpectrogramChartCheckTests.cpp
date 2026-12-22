@@ -702,6 +702,91 @@ TEST_CASE ("chart check: the onset allowance", "[spectrogram][chartcheck]")
     REQUIRE (onsetAllowanceColumns (20, p) == 0);
 }
 
+TEST_CASE ("chart check: a note on pitch at one end and off at the other offers a bend",
+           "[spectrogram][chartcheck]")
+{
+    Params p;                     // the shape alone; the allowance's part is the last case
+    p.onsetAllowanceSec = 0.0;
+    std::vector<float> scratch;
+    auto make = [] (std::initializer_list<std::pair<State, float>> runs, int each)
+    {
+        std::vector<Verdict> v;
+        for (const auto& r : runs)
+            for (int i = 0; i < each; ++i)
+                v.push_back ({ r.first, r.second });
+        return v;
+    };
+    auto join = [] (std::vector<Verdict> a, const std::vector<Verdict>& b)
+    {
+        a.insert (a.end(), b.begin(), b.end());
+        return a;
+    };
+    auto hint = [&] (const std::vector<Verdict>& v, const Params& params)
+    {
+        return bendHint (v.data(), (int) v.size(), params, scratch);
+    };
+
+    // On pitch for half, then a steady semitone up: a bend at the end, not a note to move.
+    const auto rises = join (make ({ { State::Found, 0.1f } }, 20), make ({ { State::Off, 1.1f } }, 20));
+    const BendHint end = hint (rises, p);
+    REQUIRE (end.where == BendHint::Where::End);
+    REQUIRE (end.offset == Approx (1.1).margin (0.01));
+    REQUIRE (end.share == Approx (0.5).margin (0.01));
+
+    // Two semitones low for the first 40 %, then on pitch: a bend at the start, signed.
+    const auto slidesIn = join (make ({ { State::Off, -2.0f } }, 16), make ({ { State::Found, 0.0f } }, 24));
+    const BendHint start = hint (slidesIn, p);
+    REQUIRE (start.where == BendHint::Where::Start);
+    REQUIRE (start.offset == Approx (-2.0).margin (0.01));
+    REQUIRE (start.share == Approx (0.4).margin (0.01));
+
+    // A few stray columns inside either part do not break the shape.
+    auto noisy = rises;
+    noisy[3]  = { State::Off, -0.8f };
+    noisy[30] = { State::Found, 0.2f };
+    REQUIRE (hint (noisy, p).where == BendHint::Where::End);
+
+    // Under 30 % off at the end is an edge the chart need not change.
+    const auto tailOnly = join (make ({ { State::Found, 0.0f } }, 30), make ({ { State::Off, 1.0f } }, 10));
+    REQUIRE (hint (tailOnly, p).where == BendHint::Where::None);
+
+    // Off the whole way is a note to move, and a vibrato swinging both ways agrees with nothing.
+    REQUIRE (hint (make ({ { State::Off, 1.0f } }, 40), p).where == BendHint::Where::None);
+    const auto vibrato = make ({ { State::Off, 0.6f }, { State::Found, 0.0f }, { State::Off, -0.6f },
+                                 { State::Off, 0.7f }, { State::Found, 0.1f }, { State::Off, -0.7f } }, 5);
+    REQUIRE (hint (vibrato, p).where == BendHint::Where::None);
+
+    // Off one way, then the other: neither part is on pitch.
+    const auto zigzag = join (make ({ { State::Off, -1.0f } }, 20), make ({ { State::Off, 1.0f } }, 20));
+    REQUIRE (hint (zigzag, p).where == BendHint::Where::None);
+
+    // A part with no voice near the chart says nothing about a bend: a note that goes quiet,
+    // or whose end has only a voice an octave away.
+    const auto fades = join (make ({ { State::Found, 0.0f } }, 20), make ({ { State::Silent, 0.0f } }, 20));
+    REQUIRE (hint (fades, p).where == BendHint::Where::None);
+    const auto octaveTail = join (make ({ { State::Found, 0.0f } }, 20), make ({ { State::Octave, 12.0f } }, 20));
+    REQUIRE (hint (octaveTail, p).where == BendHint::Where::None);
+
+    // Nothing to judge: too short to hold two parts of 50 ms each, or nothing analysed.
+    REQUIRE (hint (make ({ { State::Found, 0.0f }, { State::Off, 1.0f } }, 1), p).where == BendHint::Where::None);
+    REQUIRE (hint (make ({ { State::Found, 0.0f }, { State::Off, 1.0f } }, 9), p).where == BendHint::Where::None);
+    REQUIRE (hint (make ({ { State::Found, 0.0f }, { State::Off, 1.0f } }, 10), p).where == BendHint::Where::End);
+    REQUIRE (hint (make ({ { State::Unknown, 0.0f } }, 40), p).where == BendHint::Where::None);
+
+    // The shape a 50/50 note takes once the allowance leaves its first columns out: the
+    // conclusion tips to Off - a move - while the hint sees on pitch, then up.
+    const Params shipped;
+    const auto even = join (make ({ { State::Found, 0.2f } }, 40), make ({ { State::Off, 0.9f } }, 40));
+    REQUIRE (noteVerdict (even.data(), (int) even.size(), shipped, scratch).state == State::Off);
+    REQUIRE (hint (even, shipped).where == BendHint::Where::End);
+
+    // A scoop is the allowance's to forgive, never a bend: 16 low columns of 50 are 32 % of the
+    // note, but the allowance leaves 10 of them out and 6 of the 40 left are 15 %.
+    const auto scoop = join (make ({ { State::Off, -1.0f } }, 16), make ({ { State::Found, 0.0f } }, 34));
+    REQUIRE (hint (scoop, p).where == BendHint::Where::Start);
+    REQUIRE (hint (scoop, shipped).where == BendHint::Where::None);
+}
+
 TEST_CASE ("chart check: a scoop into the note does not move its median",
            "[spectrogram][chartcheck][analyzer]")
 {

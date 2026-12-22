@@ -320,6 +320,7 @@ private:
 
         std::vector<rbspeccheck::Run> runs;      // what Precision draws
         rbspeccheck::NoteVerdict      verdict;   // what Median draws
+        rbspeccheck::BendHint         bend;      // what the cursor readout offers instead of a move
     };
 
     // Once per frame, after advanceSpectrogram: checks the notes that need it within a small
@@ -350,6 +351,19 @@ private:
     // Bumped when an on-screen note's result changes: the idle gate's input, so results
     // arriving while stopped repaint the editor, and off-screen ones cost no repaint.
     std::uint32_t checkShownVersion  { 0 };
+
+    // The cursor readout: while stopped, what the check concluded about each part's note under
+    // the edit cursor, worded as the drag that would fix it ("Main D4: move up 1"), for trying
+    // a note out with Allow edits. Rebuilt here when its inputs move, since paint builds no
+    // strings; the idle gate already repaints on both of them (the drawn time and
+    // checkShownVersion, which a dragged note's re-check bumps). A note not yet analysed is
+    // left out rather than reported. A note on pitch at one end and off at the other offers a
+    // bend instead of a move ("ok, then up 1 - bend?"): moving it would put the good part off.
+    void updateCheckReadout();
+    juce::String  checkReadout;
+    double        readoutTime  { -1.0 };
+    std::uint32_t readoutShown { 0 };
+    bool          readoutOn    { false };
 
     // A small slice of each frame, like the heatmap's reads: the check runs on REAPER's UI
     // thread (Performance lesson 11). Tighter while playing, when every frame also paints;

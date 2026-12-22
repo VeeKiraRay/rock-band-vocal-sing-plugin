@@ -2653,6 +2653,8 @@ void RBVocalSingAudioProcessorEditor::checkOneNote (std::size_t i)
     rbspeccheck::mergeRuns (checkVerdicts.data(), (int) checkVerdicts.size(), c.runs);
     c.verdict = rbspeccheck::noteVerdict (checkVerdicts.data(), (int) checkVerdicts.size(),
                                           rbspeccheck::Params {}, checkScratch);
+    c.bend    = rbspeccheck::bendHint (checkVerdicts.data(), (int) checkVerdicts.size(),
+                                       rbspeccheck::Params {}, checkScratch);
 }
 
 void RBVocalSingAudioProcessorEditor::collectCheckOthers (std::size_t i)
@@ -2673,6 +2675,90 @@ void RBVocalSingAudioProcessorEditor::collectCheckOthers (std::size_t i)
         consider (notes[j]);
     for (std::size_t j = i + 1; j < notes.size() && notes[j].startTime < n.endTime; ++j)
         consider (notes[j]);
+}
+
+void RBVocalSingAudioProcessorEditor::updateCheckReadout()
+{
+    // Stopped only: playing, notes pass too quickly to read, and the strip already says it.
+    // Hidden notes hide their readout with their strips.
+    const bool on = chartCheckOn() && ! chartNotesHidden() && ! lastIsPlaying
+                 && audioProcessor.spectrogram.isAttached();
+    if (! on)
+    {
+        readoutOn = false;
+        checkReadout.clear();
+        return;
+    }
+
+    // While stopped the drawn time is the edit cursor: no calibration applies.
+    const double t = drawTime();
+    if (readoutOn && t == readoutTime && checkShownVersion == readoutShown)
+        return;
+    readoutOn    = true;
+    readoutTime  = t;
+    readoutShown = checkShownVersion;
+    checkReadout.clear();
+
+    const auto& notes = audioProcessor.getChartNotes();
+    if (chartChecks.size() != notes.size())
+        return;   // the check has not caught up with a reload yet
+
+    // The notes under the cursor, one per part, in part order (Main first). Sorted by start,
+    // so everything at or after the cursor's upper bound starts too late.
+    const NoteInfo* under[3] = { nullptr, nullptr, nullptr };
+    const NoteCheck* checks[3] = { nullptr, nullptr, nullptr };
+    const auto end = std::upper_bound (notes.begin(), notes.end(), t,
+                                       [] (double v, const NoteInfo& n) { return v < n.startTime; });
+    for (auto it = end; it != notes.begin(); )
+    {
+        --it;
+        if (it->startTime <= t - kCheckOverlapLookbackSec)
+            break;
+        const auto i    = (std::size_t) (it - notes.begin());
+        const int  part = juce::jlimit (0, 2, (int) it->part);
+        if (it->isTalkie || it->endTime <= t || under[part] != nullptr)
+            continue;
+        under[part]  = &*it;
+        checks[part] = &chartChecks[i];
+    }
+
+    static const char* const kPartNames[3] = { "Main", "Harm2", "Harm3" };
+    for (int part = 0; part < 3; ++part)
+    {
+        if (under[part] == nullptr)
+            continue;
+
+        // A drag moves a note by whole semitones; an Off median is at least half of one.
+        auto steps = [] (float offset)
+        {
+            return juce::String (offset > 0.0f ? "up " : "down ")
+                 + juce::String (juce::jmax (1, (int) std::lround (std::abs (offset))));
+        };
+
+        const auto& v    = checks[part]->verdict;
+        const auto& bend = checks[part]->bend;
+        const bool  near = v.state == rbspeccheck::State::Found || v.state == rbspeccheck::State::Off;
+        juce::String what;
+        if (near && bend.where == rbspeccheck::BendHint::Where::End)
+            what = "ok, then " + steps (bend.offset) + " - bend?";
+        else if (near && bend.where == rbspeccheck::BendHint::Where::Start)
+            what = steps (bend.offset) + ", then ok - bend?";
+        else switch (v.state)
+        {
+            case rbspeccheck::State::Found:    what = "ok"; break;
+            case rbspeccheck::State::Off:      what = "move " + steps (v.offset); break;
+            case rbspeccheck::State::Octave:
+                what = v.offset > 0.0f ? "audio an octave above" : "audio an octave below";
+                break;
+            case rbspeccheck::State::NotFound: what = "no voice near the note"; break;
+            case rbspeccheck::State::Silent:   what = "no sound here"; break;
+            default:                           continue;   // not analysed yet
+        }
+
+        if (checkReadout.isNotEmpty())
+            checkReadout << "  |  ";
+        checkReadout << kPartNames[part] << " " << noteNameFor (under[part]->pitch) << ": " << what;
+    }
 }
 
 void RBVocalSingAudioProcessorEditor::remapChartChecks()
@@ -3140,6 +3226,7 @@ void RBVocalSingAudioProcessorEditor::onFrame()
     // After the build step, so blocks that just arrived are read this frame. On-screen notes
     // first, within its own small budget.
     advanceChartCheck();
+    updateCheckReadout();
 
     // Accumulate note-hit coverage and the pitch trail against this frame's final
     // play time.

@@ -2198,6 +2198,13 @@ void RBVocalSingAudioProcessorEditor::drawMessageBar (juce::Graphics& g,
                         + juce::String (audioProcessor.spectrogram.percentReady()) + "%",
                     text, juce::Justification::centredLeft, true);
     }
+    else if (checkReadout.isNotEmpty())
+    {
+        // The chart check on the notes under the cursor: below the warnings and the build
+        // progress, above the chart status it stands in for while stopped on a note.
+        g.setColour (juce::Colour (0xffc8d0dc));
+        g.drawText (checkReadout, text, juce::Justification::centredLeft, true);
+    }
     else
     {
         const auto& status = audioProcessor.chartStatus;

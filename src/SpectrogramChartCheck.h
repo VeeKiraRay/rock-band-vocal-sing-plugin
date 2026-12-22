@@ -142,6 +142,19 @@ struct Params
     // still judged; the allowance only decides which of them the conclusion counts.
     double onsetAllowanceSec   = 0.050;
     double onsetAllowanceShare = 0.20;
+
+    // The bend hint (bendHint): a note on pitch for one part and steadily off one way for the
+    // rest, at either end, reads as a slide the chart could write with a "+" note rather than a
+    // note to move - moving it would put the part that is on pitch off. Each part must be at
+    // least bendMinShare of the note's columns after the onset allowance, counting only the
+    // columns that agree with it (shorter is an edge a chart need not change), a voice must be
+    // near the chart in at least half of each part's columns, and of those, bendAgree must
+    // agree: on pitch in one part, off the one way in the other. A vibrato alternates, so it
+    // never agrees. Each part must also last bendMinPartSec, so a note too short to be written
+    // as two (a fast singer's 50 ms syllable) never offers one.
+    double bendMinShare   = 0.30;
+    double bendAgree      = 0.70;
+    double bendMinPartSec = 0.050;
 };
 
 // ─── The per-column rule ─────────────────────────────────────────────────────
@@ -837,6 +850,113 @@ inline NoteVerdict noteVerdict (const Verdict* v, int n, const Params& p, std::v
     }
 
     out.state = State::NotFound;
+    return out;
+}
+
+// A note that is on pitch at one end and steadily off one way at the other (see Params).
+struct BendHint
+{
+    enum class Where : std::uint8_t
+    {
+        None,    // no such shape
+        End,     // on pitch, then off
+        Start,   // off, then on pitch
+    };
+
+    Where where  { Where::None };
+    float offset { 0.0f };   // the off part's median offset: the voice minus the chart, semitones
+    float share  { 0.0f };   // the off part's share of the columns the conclusion counts
+};
+
+// Looks for the split that best divides a note's columns into a part on pitch and a part off
+// one way, over the columns noteVerdict counts (the onset allowance left out, so a scoop is
+// never a bend). The split taken is the one the most columns agree with. scratch is reused.
+inline BendHint bendHint (const Verdict* v, int n, const Params& p, std::vector<float>& scratch)
+{
+    BendHint out;
+    const int skip = onsetAllowanceColumns (n, p);
+    v += skip;
+    n -= skip;
+
+    const int minPart = std::max ({ 1, (int) std::ceil ((double) n * p.bendMinShare - 1e-9),
+                                    (int) std::lround (p.bendMinPartSec / rbspec::kHopSec) });
+    if (n <= 0 || 2 * minPart > n)
+        return out;
+
+    struct Counts { int near = 0, on = 0, up = 0, down = 0; };
+    auto add = [] (Counts& c, const Verdict& x)
+    {
+        if (x.state == State::Found)
+        {
+            ++c.near;
+            ++c.on;
+        }
+        else if (x.state == State::Off)
+        {
+            ++c.near;
+            ++(x.offset > 0.0f ? c.up : c.down);
+        }
+    };
+
+    Counts total;
+    for (int i = 0; i < n; ++i)
+        add (total, v[i]);
+
+    int  bestScore = -1, bestSplit = 0, bestDir = 0;
+    auto bestWhere = BendHint::Where::None;
+    Counts head;   // columns [0, s)
+    for (int s = 1; s < n; ++s)
+    {
+        add (head, v[s - 1]);
+        if (s < minPart || n - s < minPart)
+            continue;
+
+        const Counts tail { total.near - head.near, total.on - head.on,
+                            total.up - head.up, total.down - head.down };
+        for (const auto where : { BendHint::Where::End, BendHint::Where::Start })
+        {
+            const bool    end     = where == BendHint::Where::End;
+            const Counts& onPart  = end ? head : tail;
+            const Counts& offPart = end ? tail : head;
+            const int     onLen   = end ? s : n - s;
+            const int     offLen  = n - onLen;
+            if (onPart.near * 2 < onLen || offPart.near * 2 < offLen)
+                continue;
+            // The columns that agree must themselves reach the minimum, or a split could
+            // borrow on-pitch columns into the off part and pass a shorter edge as a bend.
+            if (onPart.on < minPart || (double) onPart.on < p.bendAgree * onPart.near)
+                continue;
+
+            for (const int dir : { 1, -1 })
+            {
+                const int agree = dir > 0 ? offPart.up : offPart.down;
+                if (agree < minPart || (double) agree < p.bendAgree * offPart.near)
+                    continue;
+                if (onPart.on + agree > bestScore)
+                {
+                    bestScore = onPart.on + agree;
+                    bestSplit = s;
+                    bestDir   = dir;
+                    bestWhere = where;
+                }
+            }
+        }
+    }
+    if (bestWhere == BendHint::Where::None)
+        return out;
+
+    const bool end   = bestWhere == BendHint::Where::End;
+    const int  first = end ? bestSplit : 0;
+    const int  last  = end ? n : bestSplit;
+    scratch.clear();
+    for (int i = first; i < last; ++i)
+        if (v[i].state == State::Off && (v[i].offset > 0.0f) == (bestDir > 0))
+            scratch.push_back (v[i].offset);
+    std::sort (scratch.begin(), scratch.end());
+
+    out.where  = bestWhere;
+    out.offset = scratch[scratch.size() / 2];
+    out.share  = (float) (last - first) / (float) n;
     return out;
 }
 

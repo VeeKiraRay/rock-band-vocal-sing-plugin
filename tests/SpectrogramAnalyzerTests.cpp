@@ -223,7 +223,7 @@ namespace
         // Like REAPER: a change is reported once, by the validate call that takes it in.
         bool   validate  (void*) { return std::exchange (stateChanged, false); }
 
-        int samples (void*, int rate, int, double startSec, int numSamples, double* buffer)
+        int samples (void*, int rate, int channels, double startSec, int numSamples, double* buffer)
         {
             ++readCount;
             bool any = false;
@@ -232,7 +232,8 @@ namespace
                 const double t = startSec + (double) i / rate;
                 if (t >= itemStart && t < itemEnd)
                 {
-                    buffer[i] = audio (t);
+                    for (int c = 0; c < channels; ++c)   // a centred stem, interleaved
+                        buffer[i * channels + c] = audio (t);
                     any = true;
                 }
             }

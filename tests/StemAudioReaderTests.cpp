@@ -25,11 +25,15 @@ namespace
         double lastStartSec   = 0.0;
         bool   hasAudio       = true;
         bool   stateChanged   = false;
+        // What the two channels carry, as gains on the ramp: a centred stem by default.
+        double leftGain       = 1.0;
+        double rightGain      = 1.0;
 
         void reset()
         {
             destroyCount = 0; lastRate = 0; lastChannels = 0; lastNumSamples = 0;
             lastStartSec = 0.0; hasAudio = true; stateChanged = false;
+            leftGain = 1.0; rightGain = 1.0;
         }
 
         void*  create   (void*)        { return &accessorObject; }
@@ -47,8 +51,10 @@ namespace
             if (! hasAudio)
                 return 0;   // REAPER leaves the buffer untouched in this case
 
+            // Interleaved, one frame per sample: left, right, left, right, ...
             for (int i = 0; i < numSamples; ++i)
-                buffer[i] = 0.5 * (double) (i + 1);
+                for (int c = 0; c < channels; ++c)
+                    buffer[i * channels + c] = 0.5 * (double) (i + 1) * (c == 0 ? leftGain : rightGain);
             return 1;
         }
     }
@@ -125,9 +131,8 @@ TEST_CASE ("stem reader: open, read, close round trip", "[stem]")
     float dest[4] = {};
     REQUIRE (reader.readMono (3.25, 48000.0, 4, dest));
 
-    // Mono is requested explicitly: multi-channel stems are out of scope, and asking for
-    // more channels would interleave them into the same buffer.
-    REQUIRE (fake::lastChannels   == 1);
+    // Two channels, mixed here by the plugin's own rule rather than REAPER's (StereoMix.h).
+    REQUIRE (fake::lastChannels   == 2);
     REQUIRE (fake::lastRate       == 48000);
     REQUIRE (fake::lastNumSamples == 4);
     REQUIRE (fake::lastStartSec   == Catch::Approx (3.25));
@@ -145,6 +150,41 @@ TEST_CASE ("stem reader: open, read, close round trip", "[stem]")
     // Closing twice must not double-destroy.
     reader.close();
     REQUIRE (fake::destroyCount == 1);
+}
+
+TEST_CASE ("stem reader: both channels are heard, as a played pass hears them", "[stem]")
+{
+    fake::reset();
+    auto api = workingApi();
+    rbstem::AudioReader reader;
+    REQUIRE (reader.open (api, &dummyTrack));
+    float dest[4] = {};
+
+    SECTION ("a centred stem reads exactly as one channel did")
+    {
+        REQUIRE (reader.readMono (3.0, 48000.0, 4, dest));
+        REQUIRE (dest[0] == 0.5f);
+        REQUIRE (dest[3] == 2.0f);
+    }
+    SECTION ("a voice only on the right is heard, at full level")
+    {
+        fake::leftGain = 0.0;
+        REQUIRE (reader.readMono (3.0, 48000.0, 4, dest));
+        REQUIRE (dest[0] == 0.5f);
+        REQUIRE (dest[3] == 2.0f);
+    }
+    SECTION ("only on the left, likewise")
+    {
+        fake::rightGain = 0.0;
+        REQUIRE (reader.readMono (3.0, 48000.0, 4, dest));
+        REQUIRE (dest[3] == 2.0f);
+    }
+    SECTION ("two different sides are averaged")
+    {
+        fake::rightGain = 0.5;
+        REQUIRE (reader.readMono (3.0, 48000.0, 4, dest));
+        REQUIRE (dest[3] == Catch::Approx (1.5f));   // (2.0 + 1.0) / 2
+    }
 }
 
 TEST_CASE ("stem reader: a gap between items reads as silence, not stale audio", "[stem]")

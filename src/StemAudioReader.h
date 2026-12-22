@@ -54,8 +54,11 @@ public:
     // silence rather than left undefined — which is exactly what a gap between items
     // should look like to the detector.
     //
-    // Mono by request (numchannels = 1): multi-channel stems are deliberately out of
-    // scope, and the live path is mono by construction too.
+    // Mono by the plugin's own rule, not REAPER's: it asks for two channels and mixes them
+    // as processBlock does (StereoMix.h), so an offline read and a played pass of the same
+    // stereo stem hear the same audio. What REAPER itself returns for a one-channel request
+    // on a stereo source - a downmix or the left channel - was never measured, and this way
+    // does not matter. Separate parts on left and right are still out of scope.
     bool readMono (double startSec, double sampleRate, int numSamples, float* dest);
 
 private:

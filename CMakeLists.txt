@@ -117,6 +117,7 @@ if (RBVS_BUILD_TESTS)
             tests/PitchDetectionTests.cpp
             tests/PitchDetectorTests.cpp
             tests/StemAudioReaderTests.cpp
+            tests/StereoMixTests.cpp
             tests/DetectionLatencyTests.cpp
             tests/NsdfPeakTests.cpp
             tests/ChartLoaderTests.cpp

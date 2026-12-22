@@ -82,6 +82,8 @@ Open **Options → Preferences → Device** and set **Input device** to your mic
 | On a MIDI/synth track (e.g. with ReaSynth)        | Depends on FX order: **before** the synth → the track's audio input (mic, or silence if not monitoring); **after** the synth → the synth's audio output.                        |
 | On an audio track with a recorded vocal take      | The recorded samples. Useful for offline review — play back a take and see how it matched the chart without singing live.                                                       |
 
+**Stereo audio.** The plugin listens to both channels of a stereo track: their average, or one channel on its own when the other is silent (a take panned hard to one side, say). A mono stem or a microphone reads exactly as it would on one channel. **Stem readout**, **Analyse stem** and the [spectrogram](#spectrogram) hear a stereo stem the same way, so a played pass and an offline analysis of the same stem agree — with one exception: those three read the track's media items directly, so an effect placed *before* the plugin in the track's FX chain (an EQ, a pitch corrector) shapes what the plugin hears during playback but not what they analyse. The track's volume fader and pan reach neither.
+
 ---
 
 ## Using inside REAPER vs other DAWs

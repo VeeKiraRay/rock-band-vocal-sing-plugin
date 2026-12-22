@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include "StemAudioReader.h"
+#include "StereoMix.h"
 #include <algorithm>
 #include <cmath>
 
@@ -73,24 +74,31 @@ bool AudioReader::readMono (double startSec, double sampleRate, int numSamples, 
         return false;
     }
 
-    if (scratch.size() < (size_t) numSamples)
-        scratch.resize ((size_t) numSamples);
+    constexpr int channels = 2;   // interleaved: left, right, left, right, ...
+
+    const size_t needed = (size_t) numSamples * (size_t) channels;
+    if (scratch.size() < needed)
+        scratch.resize (needed);
 
     // Zero first, for two reasons: REAPER leaves the buffer alone for a range with no
     // audio (so a gap between items must read as silence rather than as whatever was
     // here last call), and if a future REAPER ever accumulated into the buffer instead of
     // overwriting, a stale block would otherwise leak into the next read.
-    std::fill (scratch.begin(), scratch.begin() + numSamples, 0.0);
+    std::fill (scratch.begin(), scratch.begin() + (std::ptrdiff_t) needed, 0.0);
 
     const int got = api->GetAudioAccessorSamples (accessor,
                                                   (int) std::lround (sampleRate),
-                                                  1,             // mono - see the header
+                                                  channels,
                                                   startSec,
                                                   numSamples,
                                                   scratch.data());
 
+    // Mixed in double, then converted: the same rule as processBlock, which mixes floats.
+    const double*     left  = scratch.data();
+    const double*     right = scratch.data() + 1;
+    const rbmix::Pick pick  = rbmix::pick (left, right, numSamples, 2);
     for (int i = 0; i < numSamples; ++i)
-        dest[i] = (float) scratch[(size_t) i];
+        dest[i] = (float) rbmix::sample (pick, left[(size_t) i * 2], right[(size_t) i * 2]);
 
     return got != 0;
 }

@@ -104,6 +104,61 @@ TEST_CASE ("detector: a standalone instance matches the processBlock path exactl
     REQUIRE (viaDetector.back().midiFloat == Catch::Approx (69.0).margin (0.5));
 }
 
+namespace
+{
+    // Hops the processor publishes for A440 placed on the two channels by these gains.
+    std::vector<RBVocalSingAudioProcessor::HopSample> hopsForChannels (float leftGain, float rightGain)
+    {
+        RBVocalSingAudioProcessor proc;
+        proc.pitchMethod.store (2);
+        proc.prepareToPlay (kRate, kBlockSize);
+
+        juce::MidiBuffer midi;
+        int sampleIndex = 0;
+        for (int b = 0; b < kNumBlocks; ++b)
+        {
+            juce::AudioBuffer<float> buffer (2, kBlockSize);
+            for (int i = 0; i < kBlockSize; ++i)
+            {
+                const float s = sineAt (sampleIndex++, 440.0f, 0.5f);
+                buffer.setSample (0, i, s * leftGain);
+                buffer.setSample (1, i, s * rightGain);
+            }
+            proc.processBlock (buffer, midi);
+        }
+
+        RBVocalSingAudioProcessor::HopSample buf[RBVocalSingAudioProcessor::kHopQueueCapacity];
+        const int n = proc.drainHopSamples (buf, RBVocalSingAudioProcessor::kHopQueueCapacity);
+        return { buf, buf + n };
+    }
+
+    void requireSameHops (const std::vector<RBVocalSingAudioProcessor::HopSample>& a,
+                          const std::vector<RBVocalSingAudioProcessor::HopSample>& b)
+    {
+        REQUIRE (! a.empty());
+        REQUIRE (a.size() == b.size());
+        for (size_t i = 0; i < a.size(); ++i)
+        {
+            INFO ("hop " << i);
+            REQUIRE (a[i].midiFloat == b[i].midiFloat);
+            REQUIRE (a[i].voiced    == b[i].voiced);
+        }
+    }
+}
+
+TEST_CASE ("detector: a played pass hears both channels", "[pitch][stereo]")
+{
+    // The reference: the tone on the left alone, which is all a played pass used to hear.
+    const auto leftAlone = hopsForChannels (1.0f, 0.0f);
+    REQUIRE (leftAlone.back().midiFloat == Catch::Approx (69.0).margin (0.5));
+
+    // The same tone on both channels - a mono stem, a centred voice - is bit-identical.
+    requireSameHops (hopsForChannels (1.0f, 1.0f), leftAlone);
+
+    // On the right alone it used to be missed entirely; now it is heard at full level.
+    requireSameHops (hopsForChannels (0.0f, 1.0f), leftAlone);
+}
+
 TEST_CASE ("detector: silence agrees with the processor too", "[pitch]")
 {
     // The gated path has its own state (octaveRunHops reset, hold decay, median reset),

@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include "PluginProcessor.h"
+#include "StereoMix.h"
 #include "AudibleLead.h"
 #include "PluginEditor.h"
 #include "NsdfPeak.h"
@@ -88,8 +89,15 @@ void RBVocalSingAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
     }
 
-    const float* src        = buffer.getReadPointer (0);
+    // Both channels, mixed by the rule every path shares (StereoMix.h): a stereo stem is heard
+    // whole, and one channel alone is taken at full level. The input bus may be mono in other
+    // hosts, and a buffer can carry output-only channels past the inputs, so the second
+    // channel counts only when it is an input.
     const int    numSamples = buffer.getNumSamples();
+    const float* left       = buffer.getReadPointer (0);
+    const float* right      = (buffer.getNumChannels() > 1 && getTotalNumInputChannels() > 1)
+                                  ? buffer.getReadPointer (1) : nullptr;
+    const rbmix::Pick pick  = rbmix::pick (left, right, numSamples);
     lastBlockSize.store (numSamples, std::memory_order_relaxed);
 
     // Snapshot the settings atomics into the detector once per block rather than once per
@@ -118,7 +126,7 @@ void RBVocalSingAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const juce::int64 profDetStart = juce::Time::getHighResolutionTicks();
 #endif
         rbpitch::DetectorResult det;
-        if (! detector.pushSample (src[i], det))
+        if (! detector.pushSample (rbmix::sample (pick, left[i], right != nullptr ? right[i] : 0.0f), det))
             continue;
 
 #if RB_PITCH_PROFILE

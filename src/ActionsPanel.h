@@ -3,7 +3,7 @@
 
 // ─── Actions Popup ────────────────────────────────────────────────────────────
 // The take workflow - read the stem, sweep it into a take, write the take out as MIDI -
-// plus NOTE EDITING (Allow edits, Align to audio). Kept out of Advanced, whose master
+// plus NOTE EDITING (Allow edits, Align to audio). Kept out of Detection, whose master
 // switch would imply it gates these too.
 //
 // Everything the panel shows is *derived* state that moves without the user touching
@@ -72,7 +72,7 @@ public:
             refreshFromEditor();   // Analyse stem depends on it - do not wait for the tick
         };
 
-        // Same colours as Restore in Advanced and Load MIDI File in Settings, the other
+        // Same colours as Restore in Detection and Load MIDI File in Settings, the other
         // TextButtons living inside a popup.
         const auto stylePopupBtn = [] (juce::TextButton& b, const juce::String& tip)
         {

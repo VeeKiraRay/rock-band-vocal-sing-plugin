@@ -1,7 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 
-// Shared by the editor's popups (Settings, Advanced, Actions, Spectrogram): the row layout
+// Shared by the editor's popups (Settings, Detection, Actions, Spectrogram): the row layout
 // constants, PanelBase's row styling, and the viewport every popup opens in.
 
 // Layout constants shared by SettingsPanel::resized() and its height calculation, so the

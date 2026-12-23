@@ -190,7 +190,7 @@ rbpitch::DetectorParams RBVocalSingAudioProcessor::detectorParams() const
     p.octaveThreshold = octaveThreshold.load (std::memory_order_relaxed);
 
     // The Mic gate applies to every source, tuning or no tuning - it is the one volume
-    // control the user already knows, and duplicating it in the Advanced panel would be
+    // control the user already knows, and duplicating it in the Detection popup would be
     // two controls for one value.
     p.gateThreshold = gateThreshold.load (std::memory_order_relaxed);
 
@@ -218,7 +218,7 @@ rbtake::SegmentationParams RBVocalSingAudioProcessor::segmentationParams() const
     return p;
 }
 
-void RBVocalSingAudioProcessor::restoreAdvancedDefaults()
+void RBVocalSingAudioProcessor::restoreDetectionDefaults()
 {
     const rbtake::SegmentationParams seg;   // shipped values, the single source of truth
 
@@ -327,7 +327,7 @@ void RBVocalSingAudioProcessor::setStateInformation (const void* data, int size)
     savedLiveMicInput    =        (bool)   state.getProperty ("liveMic",        false);
 
     // Absent key means off, which is the state in which none of the tuning below is read -
-    // so a session from before the Advanced panel loads with detection untouched.
+    // so a session from before the Detection popup loads with detection untouched.
     advTuningEnabled.store ((bool) state.getProperty ("advEnabled", false),
                             std::memory_order_relaxed);
     advClarityThreshold.store (juce::jlimit (0.0f, 1.0f,

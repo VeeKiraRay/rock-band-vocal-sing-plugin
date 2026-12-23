@@ -288,7 +288,7 @@ TEST_CASE ("state: empty block is rejected without crashing, defaults intact", "
     REQUIRE (proc.savedStemMode        == false);
 }
 
-// ─── Advanced tuning (expert, master-switched) ────────────────────────────────
+// ─── Detection tuning (expert, master-switched) ───────────────────────────────
 
 TEST_CASE ("tuning: with the switch off the shipped constants are guaranteed", "[state][tuning]")
 {
@@ -322,7 +322,7 @@ TEST_CASE ("tuning: the switch turns the values on for detection and export alik
 
 TEST_CASE ("tuning: the Mic gate applies whatever the switch says", "[state][tuning]")
 {
-    // The Settings Mic gate is not part of the Advanced panel: it is the one volume
+    // The Settings Mic gate is not part of the Detection popup: it is the one volume
     // control the user already knows, and a second gate there would be two controls for
     // one value. It must keep applying in both states.
     RBVocalSingAudioProcessor proc;
@@ -362,7 +362,7 @@ TEST_CASE ("tuning: restore resets the values but leaves the switch alone", "[st
     proc.advMaxGapMerge.store      (0.45,  std::memory_order_relaxed);
     proc.advSplitHysteresis.store  (1.90,  std::memory_order_relaxed);
 
-    proc.restoreAdvancedDefaults();
+    proc.restoreDetectionDefaults();
 
     const rbtake::SegmentationParams shipped;
     REQUIRE (proc.advClarityThreshold.load() == Catch::Approx (rbpitch::kClarityThreshold));
@@ -375,7 +375,7 @@ TEST_CASE ("tuning: restore resets the values but leaves the switch alone", "[st
     REQUIRE (proc.advTuningEnabled.load() == true);
 }
 
-TEST_CASE ("tuning: a session from before the Advanced panel loads with it off",
+TEST_CASE ("tuning: a session from before the Detection popup loads with it off",
            "[state][tuning]")
 {
     juce::ValueTree legacy ("RBVocalSingState");

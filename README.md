@@ -117,7 +117,7 @@ From top to bottom:
 | **Stats panel**         | The project time from REAPER's transport, your live pitch (note name, MIDI number, Hz), and the traffic light.                                                 |
 | **Status bar**          | Faint diagnostics: `N fps \| REAPER priority: on/off \| renderer: CPU/GPU \| calib: X ms`. The fps figure counts frames actually drawn, and reads `--` when nothing needs drawing.                                                                     |
 | **Message bar**         | The chart status (e.g. "Loaded N notes from …"). Turns into an amber ⚠ warning if frames start dropping, and shows `Building spectrogram... N%` while a [spectrogram](#spectrogram) is being built. |
-| **Control bar**         | Two rows: Vocal Mode, Lyric Mode and the transport buttons with **Settings** on top; the **Spectrogram**, **Actions** and **Advanced** popups below — see [Controls](#controls).                                    |
+| **Control bar**         | Two rows: Vocal Mode, Lyric Mode and the transport buttons with **Settings** on top; the **Spectrogram**, **Actions** and **Detection** popups below — see [Controls](#controls).                                    |
 
 ### The note highway
 
@@ -225,7 +225,7 @@ The control bar along the bottom keeps only the things you reach for constantly;
 
 ### Bottom control bar
 
-The top row is the modes and the transport; the bottom row is three popups, with **Advanced** sitting directly under **Settings**. Anything you set once rather than reach for constantly lives inside a popup.
+The top row is the modes and the transport; the bottom row is three popups, with **Detection** sitting directly under **Settings**. Anything you set once rather than reach for constantly lives inside a popup.
 
 | Control            | Row | Default   | What it does                                                                                                            |
 | ------------------ | --- | --------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -235,7 +235,7 @@ The top row is the modes and the transport; the bottom row is three popups, with
 | **Settings**       | 1   | —         | Opens the settings popup below.                                                                                        |
 | **Spectrogram**    | 2   | —         | Opens the heatmap popup — see [Spectrogram](#spectrogram). A **!** on the button means the heatmap is out of date or the chart notes are hidden. |
 | **Actions**        | 2   | —         | Opens the take, stem and note-editing popup — see [Actions popup](#actions-popup).                                      |
-| **Advanced**       | 2   | —         | Opens the expert detection/segmentation panel, off by default.                                                          |
+| **Detection**      | 2   | —         | Opens expert tuning for the pitch detector and Save take, off by default.                                               |
 
 ### Actions popup
 
@@ -335,16 +335,16 @@ The button is greyed out while playing, when no take is on screen yet, outside R
 
 Notes on the mode: it reads the track's **media items**, so it is unaffected by any FX on that track, and it needs a REAPER new enough to expose the audio-accessor API (the toggle stays greyed out otherwise). It only applies while **stopped** — during playback the stem reaches the plugin as ordinary audio and the normal path is already correct. Silence, or a gap between items, reads as silence rather than holding the previous note.
 
-**Advanced tuning (expert, off by default).** The **Advanced** button on the second row of the bottom bar opens a panel of detection and segmentation controls for rough material — AI-separated stems, mostly, where letting a little too much through beats missing notes. Everything in it sits behind one **Enable advanced tuning** switch that starts off, and while it is off the plugin uses its standard, tested settings no matter what the sliders say. The sliders grey out to make that obvious. **Restore** puts them back to the shipped values and leaves the switch alone.
+**Detection tuning (expert, off by default).** The **Detection** button on the second row of the bottom bar opens tuning for the pitch detector — MPM, the McLeod Pitch Method, behind the arrowhead, the pitch trail, the gold, **Stem readout** and **Analyse stem** — and for how **Save take** cuts the trail into notes. It is meant for rough material — AI-separated stems, mostly, where letting a little too much through beats missing notes — and does not touch the spectrogram, which has its own settings. Everything in it sits behind one **Enable custom tuning** switch that starts off, and while it is off the plugin uses its standard, tested settings no matter what the sliders say. The sliders grey out to make that obvious. **Restore** puts them back to the shipped values and leaves the switch alone.
 
 | Control | What it does |
 | --- | --- |
-| **Clarity Gate** | How clean a sound has to be before it counts as a sung note. Lower lets more through — breathy notes, consonants — at the cost of more false pitches. Raise it if a rough stem produces spikes between words. |
-| **Min Note Length** | Shortest note **Save take** will keep. Lower it to catch fast syllables, raise it to drop detection blips. |
-| **Gap Merge** | Gaps shorter than this inside a held note are bridged instead of splitting it. Raise it if consonants are breaking one word into several notes. |
-| **Split Hysteresis** | How far the pitch must move before the export starts a new note. Lower splits more readily; raise it to keep vibrato as one note. |
+| **Clarity Gate** (DETECTOR) | How clean a sound has to be before it counts as a sung note. Lower lets more through — breathy notes, consonants — at the cost of more false pitches. Raise it if a rough stem produces spikes between words. |
+| **Min Note Length** (SAVE TAKE) | Shortest note **Save take** will keep. Lower it to catch fast syllables, raise it to drop detection blips. |
+| **Gap Merge** (SAVE TAKE) | Gaps shorter than this inside a held note are bridged instead of splitting it. Raise it if consonants are breaking one word into several notes. |
+| **Split Hysteresis** (SAVE TAKE) | How far the pitch must move before the export starts a new note. Lower splits more readily; raise it to keep vibrato as one note. |
 
-The **Mic Gate** in Settings is deliberately not repeated here — it applies to every source whether advanced tuning is on or off. And this panel is unrelated to **Live-mic used**: that one answers whether your input is a microphone and adjusts *timing*, nothing else.
+The **Mic Gate** in Settings is deliberately not repeated here — it applies to every source whether custom tuning is on or off. And this panel is unrelated to **Live-mic used**: that one answers whether your input is a microphone and adjusts *timing*, nothing else.
 
 **Analysing the whole stem at once (no playback).** With **Stem readout** on and the transport stopped, **Analyse stem** in the same popup reads the entire vocal stem on this track and fills the pitch trail from it in one pass — no playing, no singing. A progress percentage appears in the message bar and the button turns into **Cancel**; a four-minute stem takes a second or two. When it finishes, the trail on the highway is the singer's melody, the notes fill **gold** wherever it sits on them — scored exactly as playing the stem through would score them — and **Save take** writes the trail out as a reference MIDI exactly as it would a sung pass. With the spectrogram's **Compare to audio** on, the gold and the check's strip then read side by side across the whole song, with nothing played.
 

@@ -41,7 +41,7 @@ TEST_CASE ("slider tooltip: set before the style calls, every child inherits it"
            "[tooltip]")
 {
     // The order PanelBase::setupStepper uses, and the shape of every stepper row in
-    // Settings and Advanced.
+    // Settings and Detection.
     juce::Slider s;
     s.setTooltip (kTip);
     s.setSliderStyle (juce::Slider::IncDecButtons);

@@ -133,13 +133,13 @@ private:
     juce::TextButton lyricStaticBtn { "Static" };
 
     juce::TextButton settingsButton { "Settings" };
-    juce::TextButton advancedButton { "Advanced" };
+    juce::TextButton detectionButton { "Detection" };
     juce::TextButton actionsButton  { "Actions" };
     juce::TextButton rewindBtn      { "<<" };
     juce::TextButton forwardBtn     { ">>" };
     juce::TextButton spectrogramButton { "Spectrogram" };
     // Row 2 is the three popups: Spectrogram in the left third, Actions in the middle,
-    // Advanced in the right one (under Settings). The left third stood empty until the
+    // Detection in the right one (under Settings). The left third stood empty until the
     // spectrogram arrived, because every earlier candidate was either a mode that belongs
     // in a panel or a lone button that read as a broken pair; a popup button is neither.
 

@@ -86,7 +86,7 @@ TEST_CASE ("tooltip bounds: flips to the far side past each midpoint", "[tooltip
 TEST_CASE ("tooltip bounds: a control on the bottom row gets its tip above", "[tooltip]")
 {
     // Controls row 2 sits at the very bottom of the editor, so this is the placement the
-    // Actions / Advanced buttons actually get. It must clear the cursor upward and still
+    // Actions / Detection buttons actually get. It must clear the cursor upward and still
     // fit, rather than being clamped back down over it.
     const int cursorY = kEditorH - 20;
     const auto r = tooltipBounds (kMaxTipW, 60, 300, cursorY, kEditor);

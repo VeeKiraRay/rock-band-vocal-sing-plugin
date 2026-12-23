@@ -295,7 +295,7 @@ public:
     static constexpr float kOctaveThresholdMin = 0.60f;
     static constexpr float kOctaveThresholdMax = 0.90f;
 
-    // ── Advanced tuning (expert; off by default) ──────────────────────────────
+    // ── Detection tuning (expert; off by default) ─────────────────────────────
     // Loosens detection and segmentation for rough material - AI-separated stems, where
     // letting a little too much through beats missing notes.
     //
@@ -327,7 +327,7 @@ public:
     // Resets the tuning *values* to the shipped constants. Deliberately leaves
     // advTuningEnabled alone: the button restores what the knobs say, and silently
     // switching the panel off would be a surprise rather than a restore.
-    void restoreAdvancedDefaults();
+    void restoreDetectionDefaults();
 
     // The one place the tuning decision turns into numbers, so processBlock, the cursor
     // readout, the batch sweep and the take export cannot drift apart.

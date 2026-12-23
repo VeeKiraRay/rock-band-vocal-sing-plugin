@@ -2,19 +2,19 @@
 #include "PanelBase.h"
 #include "PluginProcessor.h"
 
-// ─── Advanced popup ───────────────────────────────────────────────────────────
-// Expert detection and segmentation tuning, behind a master switch that is off by
-// default. Separate from Settings for two reasons: these can make detection worse, and
+// ─── Detection popup ──────────────────────────────────────────────────────────
+// Expert tuning of the pitch detector (MPM) and of how Save take segments the trail into
+// notes, behind a master switch that is off by default. Separate from Settings for two reasons: these can make detection worse, and
 // the Settings panel's height is a hand-maintained row count that four more rows would
 // push into permanent scrolling.
 //
 // Unlike SettingsPanel this needs no Callbacks struct - every value it edits lives on the
 // processor as an atomic, so it reads and writes them directly.
 
-class AdvancedPanel : public PanelBase
+class DetectionPanel : public PanelBase
 {
 public:
-    explicit AdvancedPanel (RBVocalSingAudioProcessor& p) : proc (p)
+    explicit DetectionPanel (RBVocalSingAudioProcessor& p) : proc (p)
     {
         using namespace settingsLayout;
 
@@ -39,17 +39,18 @@ public:
             "How far the pitch must move before the export starts a new note. Lower splits "
             "more readily; raise it to keep vibrato as one note.";
 
-        setupHeader (advHeader, "ADVANCED TUNING");
+        setupHeader (advHeader, "PITCH DETECTION");
 
-        noteLabel.setText ("Expert controls for rough audio. Nothing here applies until "
-                           "the switch below is on.",
+        noteLabel.setText ("Tunes the pitch detector (MPM, the McLeod Pitch Method) and how "
+                           "Save take cuts the trail into notes. Not the spectrogram, which "
+                           "has its own settings. Applies only while the switch below is on.",
                            juce::dontSendNotification);
         noteLabel.setFont (juce::Font (15.0f));
         noteLabel.setColour (juce::Label::textColourId, juce::Colour (0xffaaaaaa));
         noteLabel.setJustificationType (juce::Justification::topLeft);
         addAndMakeVisible (noteLabel);
 
-        setupLabel (enableLabel, "Enable advanced tuning", kTipEnable);
+        setupLabel (enableLabel, "Enable custom tuning", kTipEnable);
         setupToggle (enableToggle,
                      proc.advTuningEnabled.load (std::memory_order_relaxed), kTipEnable);
         enableToggle.onClick = [this]
@@ -68,10 +69,13 @@ public:
         restoreBtn.setTooltip (kTipRestore);
         restoreBtn.onClick = [this]
         {
-            proc.restoreAdvancedDefaults();
+            proc.restoreDetectionDefaults();
             pullFromProcessor();
         };
         addAndMakeVisible (restoreBtn);
+
+        setupHeader (detectorHeader, "DETECTOR");
+        setupHeader (takeHeader,     "SAVE TAKE");
 
         // Clarity as a percentage, matching how Octave Threshold presents its 0-1 ratio.
         setupLabel (clarityLabel, "Clarity Gate", kTipClarity);
@@ -110,14 +114,18 @@ public:
         setSize (kW, kH);
     }
 
-    ~AdvancedPanel() override = default;
+    ~DetectionPanel() override = default;
 
     static constexpr int kW = 360;
-    // Header + note line + 6 rows (enable, restore, and the four values), padded.
+    // Header + a 4-line note + 2 rows (enable, restore), then the DETECTOR section (1 row)
+    // and the SAVE TAKE section (3 rows), padded.
+    static constexpr int kNoteH = 3 * settingsLayout::kRowH;
     static constexpr int kH = 2 * settingsLayout::kPad
                             + settingsLayout::kHdrH + settingsLayout::kHdrGap
-                            + 2 * settingsLayout::kRowH + settingsLayout::kRowGap  // note, 2 lines
-                            + 6 * (settingsLayout::kRowH + settingsLayout::kRowGap);
+                            + kNoteH + settingsLayout::kRowGap                      // note
+                            + 2 * (settingsLayout::kRowH + settingsLayout::kRowGap)  // enable, restore
+                            + settingsLayout::kSecGap + settingsLayout::sectionH (1) // DETECTOR
+                            + settingsLayout::kSecGap + settingsLayout::sectionH (3);// SAVE TAKE
 
     void resized() override
     {
@@ -140,12 +148,23 @@ public:
         advHeader.setBounds (area.removeFromTop (kHdrH));
         area.removeFromTop (kHdrGap);
 
-        noteLabel.setBounds (area.removeFromTop (2 * kRowH));
+        noteLabel.setBounds (area.removeFromTop (kNoteH));
         area.removeFromTop (kRowGap);
 
         layoutRow (enableLabel,  enableToggle, 24);
         layoutRow (restoreLabel, restoreBtn,   90);
+
+        auto section = [&] (juce::Label& header)
+        {
+            area.removeFromTop (kSecGap);
+            header.setBounds (area.removeFromTop (kHdrH));
+            area.removeFromTop (kHdrGap);
+        };
+
+        section (detectorHeader);
         layoutRow (clarityLabel, claritySlider);
+
+        section (takeHeader);
         layoutRow (minNoteLabel, minNoteSlider);
         layoutRow (gapLabel,     gapSlider);
         layoutRow (splitLabel,   splitSlider);
@@ -182,12 +201,12 @@ private:
 
     RBVocalSingAudioProcessor& proc;
 
-    juce::Label        advHeader, noteLabel;
+    juce::Label        advHeader, noteLabel, detectorHeader, takeHeader;
     juce::Label        enableLabel,  restoreLabel, clarityLabel,
                        minNoteLabel, gapLabel,     splitLabel;
     juce::ToggleButton enableToggle;
     juce::TextButton   restoreBtn;
     juce::Slider       claritySlider, minNoteSlider, gapSlider, splitSlider;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AdvancedPanel)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DetectionPanel)
 };

@@ -1,7 +1,7 @@
 #include "PluginEditor.h"
 #include "EditorVisuals.h"
 #include "SettingsPanel.h"
-#include "AdvancedPanel.h"
+#include "DetectionPanel.h"
 #include "ActionsPanel.h"
 #include "SpectrogramPanel.h"
 #include "ConfirmOverlay.h"
@@ -10,7 +10,7 @@
 // The editor's lifecycle, input, the VBlank frame loop, layout and the paint dispatcher.
 // The draw routines live in PluginEditorHighway.cpp, PluginEditorStats.cpp and
 // PluginEditorLyrics.cpp, scoring in PluginEditorScoring.cpp, the popups in
-// SettingsPanel.h, AdvancedPanel.h, ActionsPanel.h and SpectrogramPanel.h (sharing
+// SettingsPanel.h, DetectionPanel.h, ActionsPanel.h and SpectrogramPanel.h (sharing
 // PanelBase.h), the spectrogram overlay and chart check in PluginEditorSpectrogram.cpp,
 // and Save take with the stem tools in PluginEditorActions.cpp.
 
@@ -260,24 +260,26 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
     };
     addAndMakeVisible (settingsButton);
 
-    // ── Advanced button (expert tuning popup) ─────────────────────────────────
+    // ── Detection button (expert detector and Save take tuning popup) ─────────
     // Its own popup rather than more Settings rows: these can make detection worse, and
     // four more rows would push the Settings panel into permanent scrolling.
-    advancedButton.setColour (juce::TextButton::buttonColourId,  juce::Colour (0xff2a2a2a));
-    advancedButton.setColour (juce::TextButton::textColourOffId, juce::Colours::lightgrey);
-    advancedButton.setTooltip ("Expert detection and segmentation tuning. Off by default - "
-                               "the plugin uses its standard settings until you switch it on.");
-    advancedButton.onClick = [this]()
+    detectionButton.setColour (juce::TextButton::buttonColourId,  juce::Colour (0xff2a2a2a));
+    detectionButton.setColour (juce::TextButton::textColourOffId, juce::Colours::lightgrey);
+    detectionButton.setTooltip ("Expert tuning of the pitch detector (MPM) and of how Save take "
+                                "cuts the trail into notes. Not the spectrogram.\n\n"
+                                "Off by default: the plugin uses its standard settings until "
+                                "you switch it on.");
+    detectionButton.onClick = [this]()
     {
-        auto panel   = std::make_unique<AdvancedPanel> (audioProcessor);
+        auto panel   = std::make_unique<DetectionPanel> (audioProcessor);
         auto content = std::make_unique<SettingsScroller> (std::move (panel),
                                                            juce::jmax (100, getHeight() - 50));
         // Editor-parented, like the Settings popup.
         juce::CallOutBox::launchAsynchronously (std::move (content),
-                                                advancedButton.getBoundsInParent(),
+                                                detectionButton.getBoundsInParent(),
                                                 this);
     };
-    addAndMakeVisible (advancedButton);
+    addAndMakeVisible (detectionButton);
 
     // ── Transport buttons (rewind / forward) ─────────────────────────────────
     rewindBtn.setTooltip ("Rewind 5 s (or press Left arrow when plugin is focused)");
@@ -1246,7 +1248,7 @@ void RBVocalSingAudioProcessorEditor::resized()
     }
 
     // ── Right third: [<< 38px][4px][Settings 100px][4px][>> 38px] centred ───
-    // settingsX is hoisted out of the setBounds call because row 2 aligns Advanced to it.
+    // settingsX is hoisted out of the setBounds call because row 2 aligns Detection to it.
     // Two literals that happened to agree would drift the moment this group is retuned.
     static constexpr int kNavW   = 38;
     static constexpr int kNavGap = 4;
@@ -1262,12 +1264,12 @@ void RBVocalSingAudioProcessorEditor::resized()
     forwardBtn    .setBounds (settingsX + kBtnW + kNavGap, rowY, kNavW, kRowH);
 
     // ── Row 2: the three popups, one per column ──────────────────────────────
-    // Spectrogram, Actions and Advanced, each centred in its third so it sits on a column
+    // Spectrogram, Actions and Detection, each centred in its third so it sits on a column
     // row 1 established. Row 2 holds popup buttons only: a working control here reads as
     // half of a segmented pair like the ones on row 1.
     //
     // The right third's centre is settingsX, since row 1's nav group is centred there, so
-    // Advanced lands directly under Settings. The jassert below holds that.
+    // Detection lands directly under Settings. The jassert below holds that.
     {
         const auto slotFor = [&] (int third)
         {
@@ -1277,9 +1279,9 @@ void RBVocalSingAudioProcessorEditor::resized()
 
         spectrogramButton.setBounds (slotFor (0));
         actionsButton    .setBounds (slotFor (1));
-        advancedButton   .setBounds (slotFor (2));
+        detectionButton  .setBounds (slotFor (2));
 
-        jassert (advancedButton.getX() == settingsX);   // Advanced must sit under Settings
+        jassert (detectionButton.getX() == settingsX);   // Detection must sit under Settings
 
         // Straddling the button's top-right corner, where it reads as part of the button
         // without covering its text.

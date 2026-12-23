@@ -7,7 +7,7 @@
 // a stepper those children cover the whole control, so a tooltip set afterwards is one the
 // mouse can never reach: it shows only on the row's Label.
 //
-// PanelBase::setupStepper (EditorPopups.h) fixes the ordering in one place. The panels are
+// PanelBase::setupStepper (PanelBase.h) fixes the ordering in one place. The panels are
 // not constructed here, since they need a processor and the editor's callbacks; these tests
 // pin the JUCE behaviour that ordering exists for, so a JUCE upgrade that changed it fails
 // here.

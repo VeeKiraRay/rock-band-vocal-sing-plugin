@@ -60,8 +60,8 @@ TEST_CASE ("spectrogram: pitch range presets", "[spectrogram]")
     REQUIRE (extraSemitones (PitchRange::ChartPlusOctave)     == 12);
     REQUIRE (extraSemitones (PitchRange::ChartPlusTwoOctaves) == 24);
 
-    // Shipped as Full range: the fixed axis everything so far was tested on.
-    REQUIRE (Tuning{}.range == PitchRange::Full);
+    // Follow chart: switching the heatmap on keeps the highway's own axis.
+    REQUIRE (Tuning{}.range == PitchRange::FollowChart);
 }
 
 TEST_CASE ("spectrogram: pitch rows span the vocal band with a semitone to spare",

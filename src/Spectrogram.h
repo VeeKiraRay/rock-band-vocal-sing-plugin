@@ -410,7 +410,9 @@ struct Tuning
     float      gainDb      { kDefaultGainDb };        // Brightness
     int        contrastPct { kDefaultContrastPct };   // Contrast
     Palette    palette     { Palette::Heat };   // stands apart from the background and bars better
-    PitchRange range       { PitchRange::Full };    // the axis while the heatmap is on
+    // The axis while the heatmap is on. Follow chart keeps the plain highway's, so showing
+    // the heatmap does not rescale the notes.
+    PitchRange range       { PitchRange::FollowChart };
 };
 
 // A stored or typed-in Tuning brought inside the ranges the controls offer. Enum values

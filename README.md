@@ -387,7 +387,7 @@ REAPER only, and it needs a REAPER new enough to read track audio (the same as *
 | **Brightness** | +9 dB | Lifts or lowers the whole heatmap (−24 to +24 dB). Raise it for a quiet stem; lower it if everything glows. |
 | **Contrast** | 50 % | Higher makes the voice's lines brighter and thinner and drops faint detail into the background; lower brings out faint detail, such as a quiet second voice, with dimmer lines and a busier background. |
 | **Palette** | Heat | **Heat**: a black – red – yellow ramp. **Muted**: navy to pale violet, darker than the notes, trail and markers drawn over it. |
-| **Pitch range** | Full range | How much of the pitch axis to show while the spectrogram is on. **Full range**: the whole vocal range, C1–C5, fixed — room for every voice and octave error. **Follow chart**: the highway's usual range, moving with the chart's range shifts. **Chart + 1 / + 2 octaves**: the same with half or a whole octave more above and below, for harmonies and overtones near the melody. Never re-analyses. |
+| **Pitch range** | Follow chart | How much of the pitch axis to show while the spectrogram is on. **Full range**: the whole vocal range, C1–C5, fixed — room for every voice and octave error. **Follow chart**: the highway's usual range, moving with the chart's range shifts. **Chart + 1 / + 2 octaves**: the same with half or a whole octave more above and below, for harmonies and overtones near the melody. Never re-analyses. |
 
 **Reading it.** Set **Pitch labels** to **Every lane** and try a **Lane shading** in [Settings](#settings-popup) to see which note a line is on. With a vocal stem playing, the pitch trail landing on the bright lowest line is also a quick check that **Input calib** is right.
 

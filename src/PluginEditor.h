@@ -11,7 +11,7 @@
 #include <array>
 #include <limits>
 
-class ConfirmOverlay;   // PluginEditor.cpp
+class ConfirmOverlay;   // ConfirmOverlay.h
 
 class RBVocalSingAudioProcessorEditor
     : public juce::AudioProcessorEditor

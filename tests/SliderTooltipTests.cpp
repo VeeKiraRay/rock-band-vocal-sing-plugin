@@ -9,10 +9,10 @@
 // the row's Label. Every stepper in Settings and Advanced shipped that way until
 // 2026-08-29.
 //
-// PanelBase::setupStepper fixes the ordering in one place. The panels are file-local to
-// PluginEditor.cpp so they cannot be constructed here; what these tests pin is the JUCE
-// behaviour that ordering exists for, so a JUCE upgrade that changed it would fail here
-// instead of silently costing the tooltips again.
+// PanelBase::setupStepper (EditorPopups.h) fixes the ordering in one place. The panels are
+// not constructed here, since they need a processor and the editor's callbacks; what these
+// tests pin is the JUCE behaviour that ordering exists for, so a JUCE upgrade that changed
+// it would fail here instead of silently costing the tooltips again.
 
 namespace
 {

@@ -4,10 +4,9 @@
 #include "LyricText.h"         // stripNotationSuffixes / stripLyricSuffix
 #include <vector>
 
-// Shared colours and small text helpers used across the editor's paint translation
-// units (PluginEditor.cpp, PluginEditorHighway.cpp, PluginEditorLyrics.cpp). Declared
-// inline so every TU that includes this header gets one definition without duplicate
-// symbols.
+// Shared colours and small text helpers used across the editor's translation units
+// (PluginEditor*.cpp). Declared inline so every TU that includes this header gets one
+// definition without duplicate symbols.
 
 static const char* const kNoteNames[] = {
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"

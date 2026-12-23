@@ -11,6 +11,8 @@
 #include <array>
 #include <limits>
 
+class ConfirmOverlay;   // PluginEditor.cpp
+
 class RBVocalSingAudioProcessorEditor
     : public juce::AudioProcessorEditor
 {
@@ -168,6 +170,7 @@ private:
     // timer while it is open, so nothing here holds a pointer into a popup that the user
     // can dismiss at any moment.
     bool canEditNow()     const;   // the write-side API resolved
+    bool canAlignNow()    const;   // ...plus Allow edits on
     bool canStemModeNow() const;   // the accessor API resolved
     bool canSweepNow()    const;   // ...plus Stem mode on and the transport stopped
     bool canSaveTakeNow() const;   // export API resolved, trail non-empty, transport stopped
@@ -321,6 +324,7 @@ private:
         std::vector<rbspeccheck::Run> runs;      // what Precision draws
         rbspeccheck::NoteVerdict      verdict;   // what Median draws
         rbspeccheck::BendHint         bend;      // what the cursor readout offers instead of a move
+        rbspeccheck::SuggestedMove    move;      // what Align to audio does (alignedMove)
     };
 
     // Once per frame, after advanceSpectrogram: checks the notes that need it within a small
@@ -341,6 +345,7 @@ private:
 
     std::vector<NoteCheck>               chartChecks;
     std::vector<rbspeccheck::Verdict>    checkVerdicts;   // one note's columns, reused
+    std::vector<rbspeccheck::Verdict>    alignVerdicts;   // the same note checked at a moved pitch
     std::vector<rbspeccheck::OtherNote>  checkOthers;     // ...and its overlapping notes
     std::vector<float>                   checkScratch;    // summarise's median scratch
     int           checkChartVersion  { -1 };
@@ -379,6 +384,29 @@ private:
     // one, wrapping while any are left.
     bool noteToCheck (std::size_t i) const;
     void stepToNoteToCheck (bool forward);
+
+    // Align to audio (Actions popup, NOTE EDITING): every Main note with a move (NoteCheck::move,
+    // rbspeccheck::alignedMove) gets it, after a confirmation that counts the clear and the
+    // slightly-off ones and offers either. "Align", not "fix": it follows the audio's evidence,
+    // which the user verifies. Solo only, like stepping, and only on a finished, current check.
+    // The write is one undo block, pitch only (so the source note indices stay valid), then a
+    // clean reload. The choice is refused if a note it would move is no longer the same note at
+    // the same pitch; any other reload (REAPER counts a click in the arrange view) is harmless.
+    struct AlignMove
+    {
+        std::size_t note;
+        int         from, to;
+        bool        clear;
+        void*       take;          // the note's identity, checked when the choice is made
+        int         sourceIndex;
+        double      start;
+    };
+    void alignToAudio();
+    void applyAlignment (const std::vector<AlignMove>& moves, bool clearOnly);
+    // The confirmation: a child overlay, not a modal window, so the editor still resizes
+    // while it is open. placeConfirm() follows the window on every resize.
+    std::unique_ptr<ConfirmOverlay> confirm;
+    void placeConfirm();
     // Where the last step sent the cursor, and from where: a second press before the poll has
     // read the new cursor position steps on from the target, not from the old position.
     double stepFrom   { -1.0 };

@@ -621,6 +621,113 @@ TEST_CASE ("chart check: summary and runs", "[spectrogram][chartcheck]")
     REQUIRE_FALSE (runs[3].slightly);                // 0.8: past the slightly line
 }
 
+TEST_CASE ("chart check: the suggested move rounds the offset and marks the clear ones",
+           "[spectrogram][chartcheck]")
+{
+    const Params   p;
+    const BendHint none;
+    auto move = [&] (State st, float o) { return suggestedMove ({ st, o }, none, p); };
+
+    CHECK (move (State::Off, 1.0f).semitones == 1);
+    CHECK (move (State::Off, 1.0f).clear);
+    CHECK (move (State::Off, -1.2f).semitones == -1);
+    CHECK (move (State::Off, 1.5f).semitones == 2);      // halfway rounds away from the chart
+    CHECK (move (State::Off, 1.49f).semitones == 1);
+    CHECK (move (State::Off, -2.6f).semitones == -3);
+
+    // Slightly off: still a one-semitone move, but not a clear one.
+    CHECK (move (State::Off, 0.6f).semitones == 1);
+    CHECK_FALSE (move (State::Off, 0.6f).clear);
+    CHECK (move (State::Off, 0.75f).clear);              // the line itself is clear
+
+    // Nothing to move: aligned, an octave, no voice, silence, not analysed.
+    CHECK (move (State::Found, 0.3f).semitones == 0);
+    CHECK (move (State::Octave, 12.0f).semitones == 0);
+    CHECK (move (State::NotFound, 0.0f).semitones == 0);
+    CHECK (move (State::Silent, 0.0f).semitones == 0);
+    CHECK (move (State::Unknown, 0.0f).semitones == 0);
+
+    // A bend is never moved: its good part would go off.
+    BendHint bend;
+    bend.where = BendHint::Where::End;
+    CHECK (suggestedMove ({ State::Off, 1.0f }, bend, p).semitones == 0);
+}
+
+namespace
+{
+    // One steady voice at a fractional pitch, as the note's conclusion would read it charted at q.
+    auto voiceAt (double voice)
+    {
+        return [voice] (int q)
+        {
+            const float off = (float) (voice - q);
+            const float a   = std::abs (off);
+            const State st  = a < 0.5f ? State::Found : a <= 3.0f ? State::Off : State::NotFound;
+            return Conclusion { { st, off }, {} };
+        };
+    }
+}
+
+TEST_CASE ("chart check: the aligned move is checked where it lands", "[spectrogram][chartcheck]")
+{
+    const Params p;
+    const int    chart = 60;
+    auto from = [&] (auto&& checkAt, int q)
+    {
+        const Conclusion c = checkAt (q);
+        return alignedMove (q, c.verdict, c.bend, p, checkAt);
+    };
+
+    CHECK (from (voiceAt (61.2), chart).semitones == 1);
+    CHECK (from (voiceAt (62.6), chart).semitones == 3);
+    CHECK (from (voiceAt (57.7), chart).semitones == -2);
+    CHECK (from (voiceAt (60.3), chart).semitones == 0);    // aligned already
+
+    // Between two semitones: either is as far, so the note stays.
+    CHECK (from (voiceAt (60.5), chart).semitones == 0);
+    CHECK (from (voiceAt (59.5), chart).semitones == 0);
+
+    // One steady voice anywhere within the search window: the move never takes the note further
+    // from the voice, and the note it lands on suggests nothing more.
+    for (int k = -290; k <= 290; k += 5)
+    {
+        const auto   check = voiceAt (chart + k / 100.0);
+        const int    to    = chart + from (check, chart).semitones;
+        INFO ("voice " << chart + k / 100.0 << ", moved to " << to);
+        CHECK (std::abs (check (to).verdict.offset) <= std::abs (check (chart).verdict.offset));
+        CHECK (from (check, to).semitones == 0);
+    }
+
+    // The window moved with the note and found another voice just as far: no move. Asked again,
+    // the same answer, rather than a move every time.
+    auto shifting = [] (int q)
+    {
+        return Conclusion { { State::Off, q == 60 ? 1.0f : 1.1f }, {} };
+    };
+    CHECK (from (shifting, 60).semitones == 0);
+
+    // Where the move lands on no voice, an octave, or a bend, it is not taken.
+    auto landsOn = [] (State st, BendHint::Where where)
+    {
+        return [st, where] (int q)
+        {
+            if (q == 60)
+                return Conclusion { { State::Off, 1.0f }, {} };
+            BendHint b;
+            b.where = where;
+            return Conclusion { { st, 0.1f }, b };
+        };
+    };
+    CHECK (from (landsOn (State::NotFound, BendHint::Where::None), 60).semitones == 0);
+    CHECK (from (landsOn (State::Octave,   BendHint::Where::None), 60).semitones == 0);
+    CHECK (from (landsOn (State::Found,    BendHint::Where::End),  60).semitones == 0);
+
+    // clear follows the note's own offset, not where it lands.
+    CHECK (from (voiceAt (61.2), chart).clear);
+    CHECK_FALSE (from (voiceAt (60.6), chart).clear);
+    CHECK (from (voiceAt (60.6), chart).semitones == 1);
+}
+
 TEST_CASE ("chart check: a voice under 0.75 st off is only slightly off", "[spectrogram][chartcheck]")
 {
     const Params p;

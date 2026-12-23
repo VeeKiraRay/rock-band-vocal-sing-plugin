@@ -887,6 +887,7 @@ struct ActionState
     int  pct        { 0 };
     bool editOn     { false };
     bool canEdit    { false };
+    bool canAlign   { false };
 };
 
 class ActionsPanel : public PanelBase,
@@ -900,6 +901,7 @@ public:
         std::function<void()>        onAnalyse;   // also cancels, while a sweep runs
         std::function<void()>        onSave;
         std::function<void(bool)>    setEdit;
+        std::function<void()>        onAlign;
     };
 
     explicit ActionsPanel (Callbacks c)
@@ -974,7 +976,24 @@ public:
         editToggle.onClick = [this]
         {
             if (cbs.setEdit) cbs.setEdit (editToggle.getToggleState());
+            refreshFromEditor();   // Align to audio depends on it - do not wait for the tick
         };
+
+        static const juce::String kTipAlign =
+            "Move the notes the chart check finds off to the pitch the audio shows. A "
+            "confirmation lists how many first, and one undo reverts it. Needs Allow edits, "
+            "Solo mode, and Check chart on a built spectrogram.";
+        setupLabel (alignLabel, "Pitches", kTipAlign);
+        stylePopupBtn (alignBtn, kTipAlign);
+        alignBtn.onClick = [this]
+        {
+            // The confirmation opens over the editor; the popup would only sit under it.
+            auto onAlign = cbs.onAlign;
+            if (auto* box = findParentComponentOfClass<juce::CallOutBox>())
+                box->dismiss();
+            if (onAlign) onAlign();
+        };
+        addAndMakeVisible (alignBtn);
 
         refreshFromEditor();
         startTimerHz (10);
@@ -990,7 +1009,7 @@ public:
                             + 2 * settingsLayout::kRowH + settingsLayout::kRowGap  // note
                             + 3 * (settingsLayout::kRowH + settingsLayout::kRowGap)
                             + settingsLayout::kSecGap
-                            + settingsLayout::sectionH (1);
+                            + settingsLayout::sectionH (2);
 
     void resized() override
     {
@@ -1024,6 +1043,7 @@ public:
         editHeader.setBounds (area.removeFromTop (kHdrH));
         area.removeFromTop (kHdrGap);
         layoutRow (editLabel, editToggle, 24);
+        layoutRow (alignLabel, alignBtn, 150);
     }
 
 private:
@@ -1050,6 +1070,7 @@ private:
         // built, so this wakes up on its own rather than needing a reopen.
         editToggle.setToggleState (s.editOn, juce::dontSendNotification);
         editToggle.setEnabled (s.canEdit);
+        alignBtn  .setEnabled (s.canAlign);
     }
 
     Callbacks cbs;
@@ -1058,8 +1079,9 @@ private:
     juce::Label        stemLabel, analyseLabel, saveLabel;
     juce::ToggleButton stemToggle;
     juce::TextButton   analyseBtn { "Analyse stem" }, saveBtn { "Save take" };
-    juce::Label        editHeader, editLabel;
+    juce::Label        editHeader, editLabel, alignLabel;
     juce::ToggleButton editToggle;
+    juce::TextButton   alignBtn { "Align to audio..." };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ActionsPanel)
 };
@@ -1431,6 +1453,145 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SpectrogramPanel)
 };
 
+// ─── Confirmation overlay ─────────────────────────────────────────────────────
+
+// A question asked in the plugin's own style, centred over the bands above the message bar.
+// Not modal, unlike a juce::AlertWindow, so the resize corner, the transport and the highway
+// keep working while it is open; whatever a choice acts on is re-checked when it is clicked.
+// Escape or Cancel closes it. The editor keeps one instance and shows it again for each
+// question, so a click never deletes the component the button lives in.
+class ConfirmOverlay : public juce::Component
+{
+public:
+    struct Line   { juce::String text; juce::Colour colour; };
+    struct Choice { juce::String label; std::function<void()> action; bool enabled { true }; };
+
+    ConfirmOverlay()
+    {
+        setWantsKeyboardFocus (true);
+        for (auto& b : buttons)
+        {
+            b.setColour (juce::TextButton::buttonColourId,  juce::Colour (0xff2a2a2a));
+            b.setColour (juce::TextButton::textColourOffId, juce::Colours::lightgrey);
+            addChildComponent (b);
+        }
+    }
+
+    // Up to two choices; Cancel is added after them, named Close when every choice is disabled
+    // and the overlay is only a report.
+    void show (juce::String newTitle, std::vector<Line> newLines, std::vector<Choice> newChoices)
+    {
+        jassert (newChoices.size() < buttons.size());
+        title   = std::move (newTitle);
+        lines   = std::move (newLines);
+        choices = std::move (newChoices);
+        const bool any = std::any_of (choices.begin(), choices.end(),
+                                      [] (const Choice& c) { return c.enabled; });
+        for (std::size_t i = 0; i < buttons.size(); ++i)
+        {
+            auto& b = buttons[i];
+            b.setVisible (i <= choices.size());
+            b.setEnabled (i >= choices.size() || choices[i].enabled);
+            b.setButtonText (i < choices.size() ? choices[i].label
+                                                : juce::String (any ? "Cancel" : "Close"));
+            b.onClick = [this, i] { choose (i); };
+        }
+        setVisible (true);
+        toFront (true);   // and take the keyboard focus, for Escape
+    }
+
+    void cancel() { choose (buttons.size()); }
+
+    // Centred in area, at the height the text needs for the width it gets.
+    void place (juce::Rectangle<int> area)
+    {
+        const int w = juce::jmin (area.getWidth() - 2 * kMargin, kMaxW);
+        const int h = juce::jmin (area.getHeight() - 2 * kMargin, layoutText (w - 2 * kPad));
+        setBounds (area.withSizeKeepingCentre (w, h));
+        resized();   // new button labels at an unchanged size
+        repaint();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (juce::Colour (0xff1e1e1e));
+        g.setColour (juce::Colour (0xff4a4a4a));
+        g.drawRect (getLocalBounds());
+        float y = (float) kPad;
+        for (std::size_t i = 0; i < layouts.size(); ++i)
+        {
+            layouts[i].draw (g, { (float) kPad, y, layouts[i].getWidth(), layouts[i].getHeight() });
+            y += std::ceil (layouts[i].getHeight()) + (i == 0 ? kTitleGap : kLineGap);
+        }
+    }
+
+    void resized() override
+    {
+        const juce::Font font (14.0f);
+        int total = 0;
+        for (std::size_t i = 0; i <= choices.size() && i < buttons.size(); ++i)
+            total += juce::jmax (kMinBtnW, font.getStringWidth (buttons[i].getButtonText()) + 32);
+        total += kBtnGap * (int) choices.size();
+        int x = (getWidth() - total) / 2;
+        const int y = getHeight() - kPad - kBtnH;
+        for (std::size_t i = 0; i <= choices.size() && i < buttons.size(); ++i)
+        {
+            const int bw = juce::jmax (kMinBtnW, font.getStringWidth (buttons[i].getButtonText()) + 32);
+            buttons[i].setBounds (x, y, bw, kBtnH);
+            x += bw + kBtnGap;
+        }
+    }
+
+    bool keyPressed (const juce::KeyPress& key) override
+    {
+        if (key != juce::KeyPress::escapeKey)
+            return false;   // everything else still reaches the editor
+        cancel();
+        return true;
+    }
+
+private:
+    static constexpr int kMargin = 12, kMaxW = 520, kPad = 14, kTitleGap = 10, kLineGap = 6,
+                         kBtnTop = 14, kBtnH = 28, kBtnGap = 10, kMinBtnW = 90;
+
+    // Lays the title and lines out at textW and returns the overlay's height.
+    int layoutText (int textW)
+    {
+        layouts.clear();
+        auto add = [&] (const juce::String& text, const juce::Font& font, juce::Colour colour)
+        {
+            juce::AttributedString a;
+            a.append (text, font, colour);
+            a.setWordWrap (juce::AttributedString::byWord);
+            layouts.emplace_back();
+            layouts.back().createLayout (a, (float) juce::jmax (1, textW));
+        };
+        add (title, juce::Font (16.0f, juce::Font::bold), juce::Colours::white);
+        for (const auto& l : lines)
+            add (l.text, juce::Font (14.0f), l.colour);
+
+        int h = kPad;
+        for (std::size_t i = 0; i < layouts.size(); ++i)
+            h += (int) std::ceil (layouts[i].getHeight()) + (i == 0 ? kTitleGap : kLineGap);
+        return h - kLineGap + kBtnTop + kBtnH + kPad;
+    }
+
+    void choose (std::size_t i)
+    {
+        auto action = i < choices.size() ? choices[i].action : std::function<void()>{};
+        setVisible (false);
+        choices.clear();
+        if (action)
+            action();
+    }
+
+    juce::String                     title;
+    std::vector<Line>                lines;
+    std::vector<Choice>              choices;
+    std::vector<juce::TextLayout>    layouts;
+    std::array<juce::TextButton, 3>  buttons;
+};
+
 // ─── Playrate step helpers ────────────────────────────────────────────────────
 
 static double stepRateDown (double rate)
@@ -1677,6 +1838,7 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
                 s.pct        = safe->sweepPct;
                 s.editOn     = safe->editMode;
                 s.canEdit    = safe->canEditNow();
+                s.canAlign   = safe->canAlignNow();
             }
             return s;
         };
@@ -1689,6 +1851,7 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
             else                   safe->startStemSweep();
         };
         cbs.onSave    = [safe]() { if (safe) safe->saveCurrentTake(); };
+        cbs.onAlign   = [safe]() { if (safe) safe->alignToAudio(); };
 
         auto panel   = std::make_unique<ActionsPanel> (std::move (cbs));
         auto content = std::make_unique<SettingsScroller> (std::move (panel),
@@ -1787,6 +1950,8 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
     };
     addAndMakeVisible (spectrogramButton);
     addChildComponent (specBadge);   // after the button, so it paints over its corner
+    confirm = std::make_unique<ConfirmOverlay>();
+    addChildComponent (*confirm);
 
     setWantsKeyboardFocus (true);
 
@@ -2142,6 +2307,13 @@ bool RBVocalSingAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
         return true;
     }
 #endif
+
+    // Escape closes the confirmation even after a click elsewhere took its keyboard focus.
+    if (key == juce::KeyPress::escapeKey && confirm != nullptr && confirm->isVisible())
+    {
+        confirm->cancel();
+        return true;
+    }
 
     if (! audioProcessor.reaperApi.isLoaded()) return false;
 
@@ -2669,6 +2841,20 @@ void RBVocalSingAudioProcessorEditor::checkOneNote (std::size_t i)
                                           rbspeccheck::Params {}, checkScratch);
     c.bend    = rbspeccheck::bendHint (checkVerdicts.data(), (int) checkVerdicts.size(),
                                        rbspeccheck::Params {}, checkScratch);
+    // The move, checked at the pitch it lands on: a second check of the same columns for each
+    // step, which only Off notes take.
+    c.move = rbspeccheck::alignedMove (n.pitch, c.verdict, c.bend, rbspeccheck::Params {},
+        [&] (int pitch)
+        {
+            rbspeccheck::checkNote (n.startTime, n.endTime, (double) pitch,
+                                    checkOthers.data(), (int) checkOthers.size(),
+                                    [&spec] (int k) { return spec.block (k); },
+                                    rbspeccheck::Params {}, alignVerdicts);
+            const int cols = (int) alignVerdicts.size();
+            return rbspeccheck::Conclusion {
+                rbspeccheck::noteVerdict (alignVerdicts.data(), cols, rbspeccheck::Params {}, checkScratch),
+                rbspeccheck::bendHint    (alignVerdicts.data(), cols, rbspeccheck::Params {}, checkScratch) };
+        });
     ++checkAnyVersion;
 }
 
@@ -2770,13 +2956,23 @@ void RBVocalSingAudioProcessorEditor::updateCheckReadout()
         {
             case rbspeccheck::State::Found:    what = "aligned"; break;
             case rbspeccheck::State::Off:
+            {
                 // Only slightly off: the singer may sit sharp or flat on a right note, so no move
-                // is suggested; still on the Shift+arrow list, to be judged by ear.
-                if (rbspeccheck::slightlyOff (v.state, v.offset, rbspeccheck::Params {}))
-                    what = v.offset > 0.0f ? "audio slightly above" : "audio slightly below";
+                // is named; still on the Shift+arrow list, to be judged by ear. Otherwise the move
+                // Align to audio would make. No clear move: no semitone checks nearer the voice
+                // (it sits between two, or a moved note would hear another voice).
+                const auto& m     = checks[part]->move;
+                const char* above = v.offset > 0.0f ? "above" : "below";
+                if (m.semitones == 0)
+                    what = juce::String ("audio ") + (m.clear ? "" : "slightly ") + above
+                         + ", no clear move";
+                else if (! m.clear)
+                    what = juce::String ("audio slightly ") + above;
                 else
-                    what = "move " + steps (v.offset);
+                    what = juce::String ("move ") + (m.semitones > 0 ? "up " : "down ")
+                         + juce::String (std::abs (m.semitones));
                 break;
+            }
             case rbspeccheck::State::Octave:
                 what = v.offset > 0.0f ? "audio an octave above" : "audio an octave below";
                 break;
@@ -2905,6 +3101,224 @@ void RBVocalSingAudioProcessorEditor::stepToNoteToCheck (bool forward)
     api.SetEditCurPos (stepTarget, true, true);
 }
 
+void RBVocalSingAudioProcessorEditor::alignToAudio()
+{
+    if (! canAlignNow() || dragActive)
+        return;
+    if (harmoniesMode())
+    {
+        flashMsg ("Align to audio works in Solo mode only");
+        return;
+    }
+    if (! chartCheckOn())
+    {
+        flashMsg ("Align to audio needs the chart check - show the spectrogram and turn on Check chart");
+        return;
+    }
+    if (chartNotesHidden())
+    {
+        flashMsg ("Chart notes are hidden - press H to show them");
+        return;
+    }
+    if (lastIsPlaying)
+    {
+        flashMsg ("Stop playback to align notes to the audio");
+        return;
+    }
+    const auto state = spectrogramState();
+    if (state == SpecState::Stale)
+    {
+        flashMsg ("The spectrogram is out of date - press Regenerate before aligning");
+        return;
+    }
+    // Aligning half a song would leave the rest to a second press nobody expects.
+    if (state == SpecState::Building)
+    {
+        flashMsg ("The spectrogram is still building - align once it is done");
+        return;
+    }
+
+    const auto& notes = audioProcessor.getChartNotes();
+    const auto& spec  = audioProcessor.spectrogram;
+    if (chartChecks.size() != notes.size())
+        return;   // the check has not caught up with a reload yet
+
+    // Every Main note with audio under it is counted, so the confirmation's share is of the
+    // whole part. A note past the heatmap's span (beyond the audio, or the [end] marker) has
+    // no result and is left out. The check runs a few notes per frame after the heatmap
+    // finishes, so it can still be catching up: advanceChartCheck's own test.
+    std::vector<AlignMove> moves;
+    int checked = 0, aligned = 0, clear = 0;
+    // Left for the user, counted for the dialog.
+    int bends = 0, octaves = 0, noVoice = 0, silent = 0, noNearer = 0;
+    for (std::size_t i = 0; i < notes.size(); ++i)
+    {
+        const auto& n = notes[i];
+        if (n.isTalkie || n.part != VocalPart::Main)
+            continue;
+        const auto& c = chartChecks[i];
+        if (c.dirty || c.pitch != n.pitch || (! c.complete && c.cacheVer != spec.version()))
+        {
+            flashMsg ("The chart check is still catching up - try again in a moment");
+            return;
+        }
+        if (c.verdict.state == rbspeccheck::State::Unknown)
+            continue;
+        ++checked;
+        if (c.verdict.state == rbspeccheck::State::Found && c.bend.where == rbspeccheck::BendHint::Where::None)
+            ++aligned;
+        if (c.bend.where != rbspeccheck::BendHint::Where::None)            ++bends;
+        else if (c.verdict.state == rbspeccheck::State::Octave)            ++octaves;
+        else if (c.verdict.state == rbspeccheck::State::NotFound)          ++noVoice;
+        else if (c.verdict.state == rbspeccheck::State::Silent)            ++silent;
+        else if (c.verdict.state == rbspeccheck::State::Off && c.move.semitones == 0) ++noNearer;
+
+        const auto& m  = c.move;
+        const int   to = n.pitch + m.semitones;
+        // The drag's range: never onto a marker pitch, never into the reserved band.
+        if (m.semitones == 0 || n.sourceTake == nullptr
+            || to < kLyricShiftPitch + 1 || to > kFirstReservedPitch - 1)
+            continue;
+        moves.push_back ({ i, n.pitch, to, m.clear, n.sourceTake, n.sourceNoteIndex, n.startTime });
+        clear += m.clear ? 1 : 0;
+    }
+
+    // With nothing to move the dialog still opens, as a report of what is left to check by hand.
+    const int all    = (int) moves.size();
+    const int slight = all - clear;
+    auto notesAre = [] (int k) { return juce::String (k) + (k == 1 ? " note is" : " notes are"); };
+
+    const juce::Colour text (0xffdddddd);
+    std::vector<ConfirmOverlay::Line> lines;
+    lines.push_back ({ "Align notes on PART VOCALS to the pitch the audio shows?", text });
+    if (clear > 0)
+        lines.push_back ({ notesAre (clear) + " clearly off (0.75 semitones or more).", text });
+    if (slight > 0)
+        lines.push_back ({ notesAre (slight) + " slightly off (0.50 to under 0.75 semitones).", text });
+    if (all == 0)
+        lines.push_back ({ "No note has an automatic alignment available.", text });
+    lines.push_back ({ "Not automatically aligned: bends (" + juce::String (bends) + "), octaves (" + juce::String (octaves)
+                           + "), no voice near the note (" + juce::String (noVoice)
+                           + "), no sound (" + juce::String (silent)
+                           + ") and off with no clear move (" + juce::String (noNearer)
+                           + "). Check those by hand: Shift+Left/Right steps to each.",
+                       text });
+    if (all > 0)
+        lines.push_back ({ "One undo reverts the change.", text });
+
+    // A low share of notes matching suggests the plugin reads another track's audio. Measured
+    // on official charts: 10 % of songs fall under about 50 %, a track with no vocals under 23 %
+    // nine times in ten; 30 % sits between.
+    const double okShare = checked > 0 ? (double) aligned / (double) checked : 1.0;
+    if (okShare < 0.30)
+        lines.push_back ({ "Only " + juce::String (juce::roundToInt (100.0 * okShare))
+                               + "% of notes match the audio - check the plugin is on the right audio track.",
+                           juce::Colour (0xffffb030) });
+
+    auto safe  = juce::Component::SafePointer<RBVocalSingAudioProcessorEditor> (this);
+    auto apply = [safe, moves] (bool clearOnly)
+    {
+        if (safe != nullptr)
+            safe->applyAlignment (moves, clearOnly);
+    };
+    std::vector<ConfirmOverlay::Choice> choices;
+    if (clear > 0 && slight > 0)
+    {
+        choices.push_back ({ "Align clear (" + juce::String (clear) + ")", [apply] { apply (true); } });
+        choices.push_back ({ "Align all (" + juce::String (all) + ")",     [apply] { apply (false); } });
+    }
+    else
+    {
+        choices.push_back ({ "Align (" + juce::String (all) + ")", [apply] { apply (false); }, all > 0 });
+    }
+
+    confirm->show ("Align to audio", std::move (lines), std::move (choices));
+    placeConfirm();
+}
+
+// The bands above the message bar, so the bar's answer to the choice stays in view.
+void RBVocalSingAudioProcessorEditor::placeConfirm()
+{
+    if (confirm != nullptr && confirm->isVisible())
+        confirm->place (getLocalBounds().withBottom (getHeight() - kControlsH - kMessageH - kStatusH));
+}
+
+void RBVocalSingAudioProcessorEditor::applyAlignment (const std::vector<AlignMove>& moves,
+                                                     bool clearOnly)
+{
+    auto& api = audioProcessor.reaperApi;
+    if (! canAlignNow())
+    {
+        flashMsg ("Allow edits is off - nothing aligned");
+        return;
+    }
+
+    if (lastIsPlaying)
+    {
+        flashMsg ("Stop playback to align notes to the audio");
+        return;
+    }
+
+    // The dialog is not modal: an edit or an undo while it was open may have changed a note it
+    // would move. The chart reloads on any project change, a click in the arrange view included,
+    // so each note is compared rather than the chart's version. The start is compared within a
+    // tolerance: a reload recomputes it from PPQ.
+    const auto& notes = audioProcessor.getChartNotes();
+    bool changed = false;
+    for (const auto& m : moves)
+    {
+        if (m.note >= notes.size()) { changed = true; break; }
+        const auto& n = notes[m.note];
+        changed = n.pitch != m.from || n.sourceTake != m.take || n.sourceNoteIndex != m.sourceIndex
+               || std::abs (n.startTime - m.start) > 1e-6;
+        if (changed)
+            break;
+    }
+    if (changed)
+    {
+        flashMsg ("The chart changed while the dialog was open - nothing aligned, press Align to audio again");
+        return;
+    }
+
+    // Pitch only and unsorted while writing, so every captured source index stays valid; each
+    // take is sorted once at the end (a pitch change can reorder notes starting together).
+    api.Undo_BeginBlock2 (nullptr);
+    std::vector<void*>                  takes;
+    std::vector<std::pair<void*, void*>> items;
+    bool noSort = true;
+    int  done = 0, failed = 0;
+    for (const auto& m : moves)
+    {
+        if (clearOnly && ! m.clear)
+            continue;
+        const auto& n = notes[m.note];
+        int pitch = m.to;   // MIDI_SetNote needs a mutable address; NULL = unchanged
+        if (api.MIDI_SetNote (n.sourceTake, n.sourceNoteIndex, nullptr, nullptr, nullptr, nullptr,
+                              nullptr, &pitch, nullptr, &noSort))
+            ++done;
+        else
+            ++failed;
+        if (std::find (takes.begin(), takes.end(), n.sourceTake) == takes.end())
+            takes.push_back (n.sourceTake);
+        const std::pair<void*, void*> item { n.sourceTrack, n.sourceItem };
+        if (std::find (items.begin(), items.end(), item) == items.end())
+            items.push_back (item);
+    }
+    if (api.MIDI_Sort != nullptr)
+        for (auto* take : takes)
+            api.MIDI_Sort (take);
+    for (const auto& [track, item] : items)
+        api.MarkTrackItemsDirty (track, item);
+    api.Undo_EndBlock2 (nullptr, "Align vocal notes to audio", -1);
+    lastStateCount = -1;   // force a clean reload/re-sync on the next poll
+
+    juce::String msg;
+    msg << "Aligned " << done << (done == 1 ? " note" : " notes") << " to the audio - one undo reverts it";
+    if (failed > 0)
+        msg << " (" << failed << " could not be written)";
+    flashMsg (msg);
+}
+
 void RBVocalSingAudioProcessorEditor::remapChartChecks()
 {
     // The hit spans' tolerance (remapNoteHitSpans): REAPER's take rewrites drift the
@@ -2982,6 +3396,14 @@ bool RBVocalSingAudioProcessorEditor::canEditNow() const
     // no source notes to write back to at all.
     return audioProcessor.reaperApi.isLoaded()
         && audioProcessor.reaperApi.canEdit();
+}
+
+bool RBVocalSingAudioProcessorEditor::canAlignNow() const
+{
+    // Greyed only on what the popup itself controls; everything else (mode, check, heatmap,
+    // transport) is explained by alignToAudio's own message, since a greyed button cannot say
+    // why it is greyed.
+    return canEditNow() && editMode;
 }
 
 bool RBVocalSingAudioProcessorEditor::canStemModeNow() const
@@ -3630,6 +4052,8 @@ void RBVocalSingAudioProcessorEditor::resized()
         specBadge.setBounds (spectrogramButton.getRight() - kBadge + 5,
                              spectrogramButton.getY() - 5, kBadge, kBadge);
     }
+
+    placeConfirm();
 }
 
 // ─── Paint ────────────────────────────────────────────────────────────────────

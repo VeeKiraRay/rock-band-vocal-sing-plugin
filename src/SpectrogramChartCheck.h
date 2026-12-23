@@ -966,6 +966,68 @@ inline BendHint bendHint (const Verdict* v, int n, const Params& p, std::vector<
     return out;
 }
 
+// The pitch move a note's conclusion suggests: an Off note with no bend hint (moving a bend would
+// put its good part off). The amount rounds the median offset, so the moved note reads mostly
+// Found (1.5 moves 2, 1.49 moves 1). clear: at least Params::slightlySt off; a slightly-off move
+// would mostly follow a singer sitting sharp or flat on a right note. What the cursor readout
+// words as "move up/down N" and Align to audio applies.
+struct SuggestedMove
+{
+    int  semitones { 0 };       // signed; 0: no move
+    bool clear     { false };
+};
+
+inline SuggestedMove suggestedMove (const NoteVerdict& v, const BendHint& bend, const Params& p) noexcept
+{
+    if (v.state != State::Off || bend.where != BendHint::Where::None)
+        return {};
+    const int steps = std::max (1, (int) std::lround (std::abs (v.offset)));
+    return { v.offset > 0.0f ? steps : -steps, std::abs (v.offset) >= (float) p.slightlySt };
+}
+
+// A note's conclusion, as checkAt gives it for alignedMove.
+struct Conclusion
+{
+    NoteVerdict verdict;
+    BendHint    bend;
+};
+
+// The move Align to audio makes: suggestedMove, checked again at the pitch it lands on. The
+// search window moves with the note, so a moved note can see a different voice, and a voice
+// between two semitones is as far from either; an unchecked move could then suggest another
+// move, or a move back, every time. So a step is taken only when the note checked at the new
+// pitch is nearer the voice than before, still near it (Found or Off) and with no bend, and the
+// steps stop at Found or after maxSteps. Checked again from where it lands, the note suggests no
+// further move: the first step from there is the one that was refused. semitones 0 on an Off
+// note means no clear move: no semitone is nearer. clear is the note's own offset, as in
+// suggestedMove.
+// checkAt (pitch) gives the note's Conclusion when charted at pitch.
+template <typename CheckAt>
+SuggestedMove alignedMove (int pitch, const NoteVerdict& v, const BendHint& bend, const Params& p,
+                           CheckAt&& checkAt, int maxSteps = 3)
+{
+    const SuggestedMove first = suggestedMove (v, bend, p);
+    if (first.semitones == 0)
+        return {};
+
+    int   at  = pitch;
+    float off = v.offset;
+    for (int step = 0; step < maxSteps; ++step)
+    {
+        const int        to = at + suggestedMove ({ State::Off, off }, {}, p).semitones;
+        const Conclusion c  = checkAt (to);
+        const bool near = c.verdict.state == State::Found || c.verdict.state == State::Off;
+        if (! near || c.bend.where != BendHint::Where::None
+            || std::abs (c.verdict.offset) >= std::abs (off))
+            break;
+        at  = to;
+        off = c.verdict.offset;
+        if (c.verdict.state == State::Found)
+            break;
+    }
+    return { at - pitch, first.clear };
+}
+
 // A stretch of columns in one state, for drawing.
 struct Run
 {

@@ -353,31 +353,32 @@ private:
     std::uint32_t checkShownVersion  { 0 };
 
     // The cursor readout: while stopped, what the check concluded about each part's note under
-    // the edit cursor, worded as the drag that would fix it ("Main D4: move up 1"), for trying
+    // the edit cursor, worded as the drag that would align it with the audio ("Main D4: move up 1"), for trying
     // a note out with Allow edits. Rebuilt here when its inputs move, since paint builds no
     // strings; the idle gate already repaints on both of them (the drawn time and
     // checkShownVersion, which a dragged note's re-check bumps). A note not yet analysed is
     // left out rather than reported. A note on pitch at one end and off at the other offers a
-    // bend instead of a move ("ok, then up 1 - bend?"): moving it would put the good part off.
+    // bend instead of a move ("aligned, then up 1 - bend?"): moving it would put the good part off.
     void updateCheckReadout();
     juce::String  checkReadout;
     double        readoutTime  { -1.0 };
     std::uint32_t readoutShown { 0 };
     std::uint32_t readoutAny   { 0 };
     bool          readoutOn    { false };
-    // Bumped when the readout's text changes: an idle-gate input, since the "[N left]" count
+    // Bumped when the readout's text changes: an idle-gate input, since the "[N to check]" count
     // moves as notes off screen are checked, which checkShownVersion does not follow.
     std::uint32_t readoutTextVersion { 0 };
-    // Bumped by every note checked, on screen or off: what the remaining count follows.
+    // Bumped by every note checked, on screen or off: what the "to check" count follows.
     std::uint32_t checkAnyVersion { 0 };
 
-    // The fix workflow, Solo mode only (harmony detection is not verified, and a lead-only stem
-    // would make every harmony note a stop). A note needs a fix when its readout is anything
-    // but a plain "ok" - a move, a bend, an octave, no voice or no sound; talkies and notes not
-    // analysed never do. Shift+Left / Shift+Right step the edit cursor to the previous / next
+    // Stepping through notes to check, Solo mode only (harmony detection is not verified, and a
+    // lead-only stem would make every harmony note a stop). A note is one to check when its
+    // readout is anything but a plain "aligned" - slightly off, a move, a bend, an octave, no voice or
+    // no sound; talkies and notes not analysed never are. It is the audio's evidence, not a
+    // verdict: the user may trust their ear and leave it. Shift+Left / Shift+Right step the edit cursor to the previous / next
     // one, wrapping while any are left.
-    bool noteNeedsFix (std::size_t i) const;
-    void stepToNoteToFix (bool forward);
+    bool noteToCheck (std::size_t i) const;
+    void stepToNoteToCheck (bool forward);
     // Where the last step sent the cursor, and from where: a second press before the poll has
     // read the new cursor position steps on from the target, not from the old position.
     double stepFrom   { -1.0 };

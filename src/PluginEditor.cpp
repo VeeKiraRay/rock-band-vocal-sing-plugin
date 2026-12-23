@@ -2154,7 +2154,7 @@ bool RBVocalSingAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
         if ((code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
             && m.isShiftDown() && ! (m.isCtrlDown() || m.isAltDown() || m.isCommandDown()))
         {
-            stepToNoteToFix (code == juce::KeyPress::rightKey);
+            stepToNoteToCheck (code == juce::KeyPress::rightKey);
             return true;
         }
     }
@@ -2763,12 +2763,12 @@ void RBVocalSingAudioProcessorEditor::updateCheckReadout()
         const bool  near = v.state == rbspeccheck::State::Found || v.state == rbspeccheck::State::Off;
         juce::String what;
         if (near && bend.where == rbspeccheck::BendHint::Where::End)
-            what = "ok, then " + steps (bend.offset) + " - bend?";
+            what = "aligned, then " + steps (bend.offset) + " - bend?";
         else if (near && bend.where == rbspeccheck::BendHint::Where::Start)
-            what = steps (bend.offset) + ", then ok - bend?";
+            what = steps (bend.offset) + ", then aligned - bend?";
         else switch (v.state)
         {
-            case rbspeccheck::State::Found:    what = "ok"; break;
+            case rbspeccheck::State::Found:    what = "aligned"; break;
             case rbspeccheck::State::Off:
                 // Only slightly off: the singer may sit sharp or flat on a right note, so no move
                 // is suggested; still on the Shift+arrow list, to be judged by ear.
@@ -2790,9 +2790,9 @@ void RBVocalSingAudioProcessorEditor::updateCheckReadout()
         checkReadout << kPartNames[part] << " " << noteNameFor (under[part]->pitch) << ": " << what;
     }
 
-    // The fix workflow's count: "[3/17 to check]" on a flagged note (its place among them in
+    // The stepping count: "[3/17 to check]" on a flagged note (its place among them in
     // song order, so a wrap shows where it landed), "[17 to check]" anywhere else. "To check",
-    // not "left" or "errors": the user may trust their ear over the audio and never fix one,
+    // not "left" or "errors": the user may trust their ear over the audio and never change one,
     // and the readout also shows for a note reached by clicking or the 5 s jumps.
     if (checkReadout.isNotEmpty() && ! harmoniesMode())
     {
@@ -2801,7 +2801,7 @@ void RBVocalSingAudioProcessorEditor::updateCheckReadout()
         int total = 0, position = 0;
         for (std::size_t i = 0; i < notes.size(); ++i)
         {
-            if (! noteNeedsFix (i))
+            if (! noteToCheck (i))
                 continue;
             ++total;
             if (i == here)
@@ -2814,7 +2814,7 @@ void RBVocalSingAudioProcessorEditor::updateCheckReadout()
     }
 }
 
-bool RBVocalSingAudioProcessorEditor::noteNeedsFix (std::size_t i) const
+bool RBVocalSingAudioProcessorEditor::noteToCheck (std::size_t i) const
 {
     const auto& notes = audioProcessor.getChartNotes();
     if (i >= notes.size() || chartChecks.size() != notes.size())
@@ -2835,7 +2835,7 @@ bool RBVocalSingAudioProcessorEditor::noteNeedsFix (std::size_t i) const
     }
 }
 
-void RBVocalSingAudioProcessorEditor::stepToNoteToFix (bool forward)
+void RBVocalSingAudioProcessorEditor::stepToNoteToCheck (bool forward)
 {
     auto& api = audioProcessor.reaperApi;
     if (! api.SetEditCurPos)
@@ -2843,12 +2843,12 @@ void RBVocalSingAudioProcessorEditor::stepToNoteToFix (bool forward)
 
     if (harmoniesMode())
     {
-        flashMsg ("Stepping through notes to fix works in Solo mode only");
+        flashMsg ("Stepping through notes to check works in Solo mode only");
         return;
     }
     if (! chartCheckOn())
     {
-        flashMsg ("No chart check to find notes to fix - show the spectrogram and turn on Check chart");
+        flashMsg ("No chart check to find notes to check - show the spectrogram and turn on Check chart");
         return;
     }
     if (chartNotesHidden())
@@ -2865,7 +2865,7 @@ void RBVocalSingAudioProcessorEditor::stepToNoteToFix (bool forward)
                 (chartChecks[i].verdict.state == rbspeccheck::State::Unknown ? anyPending : anyChecked) = true;
     if (! anyChecked)
     {
-        flashMsg ("Spectrogram not built yet - no notes checked to find fixes in");
+        flashMsg ("Spectrogram not built yet - no notes checked");
         return;
     }
 
@@ -2879,7 +2879,7 @@ void RBVocalSingAudioProcessorEditor::stepToNoteToFix (bool forward)
     std::size_t found = notes.size(), first = notes.size(), last = notes.size();
     for (std::size_t i = 0; i < notes.size(); ++i)
     {
-        if (! noteNeedsFix (i))
+        if (! noteToCheck (i))
             continue;
         if (first == notes.size())
             first = i;
@@ -2893,8 +2893,8 @@ void RBVocalSingAudioProcessorEditor::stepToNoteToFix (bool forward)
     if (first == notes.size())
     {
         const bool building = anyPending || spectrogramState() == SpecState::Building;
-        flashMsg (building ? "Nothing to fix so far - spectrogram still building"
-                           : "All notes ok, nothing to fix");
+        flashMsg (building ? "Nothing to check so far - spectrogram still building"
+                           : "All notes aligned, nothing to check");
         return;
     }
     if (found == notes.size())

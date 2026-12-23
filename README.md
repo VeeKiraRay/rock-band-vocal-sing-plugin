@@ -252,6 +252,7 @@ And, under **NOTE EDITING**:
 | Control            | What it does                                                                                                            |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | **Allow edits**    | Drag notes on the highway to change their pitch — see [Editing note pitches](#editing-note-pitches). Off, clicking the highway only moves the playhead. REAPER only. |
+| **Pitches**        | **Align to audio...** moves the notes the spectrogram's chart check finds off to the pitch the audio shows, after a summary you confirm. Needs **Allow edits**, Solo mode and **Compare to audio** on a built spectrogram — see [Comparing the chart to the audio](#comparing-the-chart-to-the-audio). |
 
 A sweep keeps running whether or not you leave the popup open, and its progress also shows in the message bar; reopen **Actions** to cancel it.
 
@@ -297,6 +298,7 @@ The plugin can drive REAPER's transport so you can jump around without leaving t
 | **Left / Right arrow**         | Jump the playhead back / forward 5 seconds (same as the `<<` / `>>` buttons).                    |
 | **Up / Down arrow**            | Speed up / slow down playback — steps REAPER's play rate in 0.1× increments (0.1×–4×). Handy for learning fast passages slowly. |
 | **H**                          | Hide / show the chart notes while the [spectrogram](#spectrogram) is shown.                    |
+| **Shift + Left / Right**       | Jump to the previous / next note the chart check marks worth a look (Solo mode, with **Compare to audio** on) — see [Comparing the chart to the audio](#comparing-the-chart-to-the-audio). |
 
 These all require REAPER (they drive the REAPER transport API) and have no effect in other hosts. Without keyboard focus the keys go to REAPER instead — for example **H** in REAPER's MIDI editor opens *Humanize notes*, which changes nothing unless you apply it.
 
@@ -309,6 +311,8 @@ You can correct a note's pitch without leaving the plugin — REAPER only.
 1. Open **Actions** and tick **Allow edits**, under NOTE EDITING. (It is greyed out if REAPER is not connected, or in a REAPER version without the write API.)
 2. On the highway, **drag a note bar up or down**. The pitch snaps to whole semitones as you drag and the bar previews the new position live.
 3. Release to commit. The change is written straight into REAPER's MIDI as a single undo step (labelled "Edit vocal note pitch"), so REAPER's Ctrl+Z reverts it.
+
+With the spectrogram's **Compare to audio** on, the dragged note's strip is checked again as it moves — drag until it turns green. To move many notes at once, see **Align to audio** in [Comparing the chart to the audio](#comparing-the-chart-to-the-audio).
 
 Only pitch can be changed this way (timing and lyrics are unchanged), and drags are clamped to the singable range so a note can never land on REAPER's reserved marker pitches. With **Allow edits** off, clicking the highway only moves the playhead — so you cannot nudge a note by accident while singing.
 
@@ -361,6 +365,7 @@ The plugin can draw a **spectrogram** — a heatmap of the vocal audio, like REA
 - **Note length** — where a vowel starts and stops, against the bar charted for it.
 - **Pitch** — each lane is one semitone, so a sung note's lowest bright line sits on its own lane. The lines above it are the same voice's overtones (12, 19 and 24 lanes up), not other notes.
 - **Harmonies** — a second voice shows as a second stack of lines, and the gap between the two stacks is the interval.
+- **Checking the chart** — **Compare to audio** marks every note with whether the audio has that pitch, and can align notes to it; see [Comparing the chart to the audio](#comparing-the-chart-to-the-audio).
 
 REAPER only, and it needs a REAPER new enough to read track audio (the same as **Stem readout**).
 
@@ -390,6 +395,71 @@ REAPER only, and it needs a REAPER new enough to read track audio (the same as *
 | **Pitch range** | Follow chart | How much of the pitch axis to show while the spectrogram is on. **Full range**: the whole vocal range, C1–C5, fixed — room for every voice and octave error. **Follow chart**: the highway's usual range, moving with the chart's range shifts. **Chart + 1 / + 2 octaves**: the same with half or a whole octave more above and below, for harmonies and overtones near the melody. Never re-analyses. |
 
 **Reading it.** Set **Pitch labels** to **Every lane** and try a **Lane shading** in [Settings](#settings-popup) to see which note a line is on. With a vocal stem playing, the pitch trail landing on the bright lowest line is also a quick check that **Input calib** is right.
+
+
+### Comparing the chart to the audio
+
+**Compare to audio**, under **CHART NOTES** in the Spectrogram popup, marks each note with what the spectrogram holds at its pitch. It answers one question per note: *does the stem have a voice at this pitch during the note, and if not, where is the voice?* It is evidence from the audio — a second opinion beside the gold from the pitch detector — not a score, and not a verdict on the chart. It cannot tell which singer it heard, and it does not look for singing that has no note charted.
+
+It covers every part (Solo and Harmonies) over the whole song — ahead of the playhead and while stopped — as soon as the spectrogram has analysed that stretch. It applies only while the spectrogram is shown and, like the other switches there, is off again the next time the project is opened. A note dragged with [Allow edits](#editing-note-pitches) is checked again as it moves, so you can drag until its strip turns green.
+
+**The strip.** Each note gets a strip along the bottom of its bar, on a dark backing so it reads over the heat, the bar and the gold:
+
+| Colour | Means |
+| --- | --- |
+| Green | A voice sits on the note (within half a semitone). |
+| Blue-green | A voice slightly off the note: half to three quarters of a semitone. Often a singer a little sharp or flat on a right note. |
+| Red | The nearest voice is further off, up to 3 semitones. |
+| Yellow | The voice is an octave above or below the note. The game scores any octave, so this is worth a look rather than a fix. |
+| Black | Audio, but no voice anywhere near the note. |
+| *(none)* | Silence, or not analysed yet. |
+
+Talkies, slides (the gap before a `+` note) and percussion are not checked.
+
+**The views** (the **Compare to audio** dropdown):
+
+| View | What the strip shows |
+| --- | --- |
+| **Precision** | Every moment of the note, so scoops, vibrato and consonants show too. On notes that are right, around a fifth of the strip is typically not green. |
+| **Soft start** | The same, but the first 50 ms of each note (a fifth of a short one), where a singer is still arriving on the pitch, takes the colour of what follows. |
+| **Median** | One colour per note, from where its voice mostly sits, leaving out that same start. The quickest read of a whole song. |
+
+Use the **Combined** (default) or **Pitch & harmonies** resolution: **Note timing** blurs pitch, so neighbouring semitones are hard to tell apart.
+
+**The readout under the cursor.** While stopped, the message bar says what the check found for the note under the edit cursor, one entry per part:
+
+| Readout | Means |
+| --- | --- |
+| `Main D4: aligned` | A voice sits on the note. |
+| `Main D4: move up 1` | The voice is clearly off; this is the move **Align to audio** would make. |
+| `Main D4: audio slightly below` | Slightly off. No move is suggested — judge it by ear. |
+| `Main D4: audio above, no clear move` | Off, but no semitone reads nearer the voice — it sits between two. |
+| `Main D4: audio an octave below` | The voice is an octave from the note. |
+| `Harm2 B3: no voice near the note` | Audio, but no voice near this pitch. |
+| `Main D4: no sound here` | Silence under the note. |
+| `Main D4: aligned, then up 2 - bend?` | The end of the note (30 % of it or more) sits off in one direction: consider charting a bend — a `+` note — there. `down 1, then aligned - bend?` is the same at the start. |
+
+In Solo mode it ends with a count of the notes worth a look: `[3/17 to check]` on one of them (its place in song order), `[17 to check]` anywhere else.
+
+**Stepping to the notes to check** (Solo mode). **Shift+Right** / **Shift+Left** move the edit cursor to the next / previous note whose readout is not plain *aligned* — slightly off, a move, a bend, an octave, no voice or no sound — wrapping round at the ends. When none are left, the message bar says *All notes aligned, nothing to check*.
+
+**Align to audio** (Solo mode). **Actions** → NOTE EDITING → **Align to audio...** (needs **Allow edits**) moves the notes the check finds off to the pitch the audio shows. Each move is checked where it lands — a note only moves if it reads nearer the voice there — so running it again moves nothing more. A panel opens first with what it found:
+
+- how many notes are **clearly off** (0.75 semitones or more) and how many **slightly off** (0.50 to under 0.75);
+- what it leaves alone: bends, octaves, no voice, no sound, and notes off with no clear move. Step to those with Shift+arrows and decide by ear;
+- an amber warning when fewer than 30 % of the notes match the audio, which usually means the plugin is on the wrong audio track.
+
+Choose **Align clear** (only the clearly-off notes), **Align all** (slightly off too) or **Cancel**. With nothing to move it still opens, as a report. The panel is not modal: the transport and the rest of the window keep working, and if a note changes while it is open the alignment is refused rather than applied to the wrong note. It also refuses while playing, while the spectrogram is out of date or still building, and in Harmonies mode. The whole alignment is one undo step in REAPER.
+
+Treat the result as a starting point. It follows where the singer actually sat, which is not always where a chart should put the note — singers often sit between semitones, especially on short notes. To review it, duplicate **PART VOCALS** first and rename the copy (the plugin reads only a track named exactly `PART VOCALS`), align the original, then compare the two in REAPER's MIDI editor.
+
+**What it cannot tell.**
+
+- **Which singer it heard.** Checked against a lead-only stem, harmony parts read black (no voice), not red. Parts sung in unison share the same evidence, and parts an octave apart skip the octave test.
+- **An overtone from a voice.** A note an octave and a fifth above the voice — its third overtone — can pass as green.
+- **Fine timing.** The strip is only as sharp as the analysis, about ±30 ms with Combined, so very short notes are the least reliable.
+- **The lowest notes.** Below about C2, neighbouring semitones blur together.
+- **What a played pass hears.** Like the spectrogram, it reads the track's audio items before any track FX — see [Other placements](#other-placements).
 
 ---
 
@@ -476,6 +546,8 @@ On a MIDI/synth track, FX order matters — placed *after* the synth the plugin 
 The plugin hears everything on its track. For a pure mic signal, put it on a **new, empty track** with no audio or MIDI items — any item on the track gets fed into pitch detection alongside your voice.
 
 **The spectrogram is blank, or says "no audio items on this track".** It reads the audio items on the plugin's own track. Move the plugin to the track with the vocal stem, or put the stem on this one — it starts building on its own once audio arrives. A MIDI-only track has nothing to show.
+
+**Compare to audio marks most notes red or black on a chart I trust.** Check the plugin is on the track holding that part's vocal stem — Align to audio's panel warns when under 30 % of notes match. A lead-only stem leaves harmony parts black, and a song charted an octave from the singer reads yellow, which the game does not mind. Rock vocals often sit between semitones, so some blue-green and red on short notes is normal.
 
 **The spectrogram does not match the audio after an edit.** Press **Regenerate** at the bottom of the Spectrogram popup. Edits mark it out of date rather than rebuilding it, an undo keeps it marked, and replacing the audio file on disk outside REAPER is not detected at all — see [When the audio changes](#spectrogram).
 

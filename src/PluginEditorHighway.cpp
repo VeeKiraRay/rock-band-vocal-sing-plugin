@@ -308,12 +308,14 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     // Median does not.
     const auto checkView = chartCheckView();
     const bool checkOn   = checkView != ChartCheckView::Off;
-    auto checkColour = [] (rbspeccheck::State s, juce::Colour& col)
+    // A voice only slightly off (rbspeccheck::Params::slightlySt) is a darker green, not red:
+    // the singer sits a little sharp or flat, and the note may well be right.
+    auto checkColour = [] (rbspeccheck::State s, bool slightly, juce::Colour& col)
     {
         switch (s)
         {
             case rbspeccheck::State::Found:    col = kCheckFoundColour;    return true;
-            case rbspeccheck::State::Off:      col = kCheckOffColour;      return true;
+            case rbspeccheck::State::Off:      col = slightly ? kCheckSlightlyColour : kCheckOffColour; return true;
             case rbspeccheck::State::Octave:   col = kCheckOctaveColour;   return true;
             case rbspeccheck::State::NotFound: col = kCheckNotFoundColour; return true;
             case rbspeccheck::State::Unknown:
@@ -338,7 +340,10 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
         juce::Colour col;
         if (checkView == ChartCheckView::Median)
         {
-            if (checkColour (c.verdict.state, col) && x2 > x1)
+            if (checkColour (c.verdict.state,
+                             rbspeccheck::slightlyOff (c.verdict.state, c.verdict.offset, rbspeccheck::Params {}),
+                             col)
+                && x2 > x1)
                 band (x1, x2, col);
             return;
         }
@@ -367,7 +372,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
             from = c.onsetColumns;
             for (const auto& r : c.runs)
             {
-                if (r.first + r.count <= from || ! checkColour (r.state, col))
+                if (r.first + r.count <= from || ! checkColour (r.state, r.slightly, col))
                     continue;
                 const int end = r.first <= from ? r.first + r.count : from;
                 columns (0, end, col);
@@ -378,7 +383,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
 
         for (const auto& r : c.runs)
         {
-            if (! checkColour (r.state, col))
+            if (! checkColour (r.state, r.slightly, col))
                 continue;
             const int first = std::max (r.first, from);
             if (first < r.first + r.count)

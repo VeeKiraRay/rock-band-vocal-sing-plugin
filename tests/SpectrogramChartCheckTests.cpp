@@ -617,6 +617,32 @@ TEST_CASE ("chart check: summary and runs", "[spectrogram][chartcheck]")
     REQUIRE (runs[4].count == 3);
     REQUIRE (runs[4].direction == 0);
     REQUIRE (runs[5].direction == -1);               // Octave below
+    REQUIRE_FALSE (runs[2].slightly);                // -1.6, -1.2
+    REQUIRE_FALSE (runs[3].slightly);                // 0.8: past the slightly line
+}
+
+TEST_CASE ("chart check: a voice under 0.75 st off is only slightly off", "[spectrogram][chartcheck]")
+{
+    const Params p;
+    CHECK (slightlyOff (State::Off, 0.6f, p));
+    CHECK (slightlyOff (State::Off, -0.74f, p));
+    CHECK_FALSE (slightlyOff (State::Off, 0.75f, p));    // the line itself is a move
+    CHECK_FALSE (slightlyOff (State::Off, -1.5f, p));
+    CHECK_FALSE (slightlyOff (State::Found, 0.3f, p));   // Found is never off
+    CHECK_FALSE (slightlyOff (State::Octave, 0.0f, p));
+
+    // Runs split where an Off stretch crosses the line, in either direction.
+    const std::vector<Verdict> v { { State::Off, 0.6f }, { State::Off, 0.7f }, { State::Off, 0.9f },
+                                   { State::Off, 1.1f }, { State::Off, -0.6f } };
+    std::vector<Run> runs;
+    mergeRuns (v.data(), (int) v.size(), runs, p);
+    REQUIRE (runs.size() == 3);
+    CHECK (runs[0].slightly);
+    CHECK (runs[0].count == 2);
+    CHECK_FALSE (runs[1].slightly);
+    CHECK (runs[1].count == 2);
+    CHECK (runs[2].slightly);
+    CHECK (runs[2].direction == -1);
 }
 
 TEST_CASE ("chart check: a note's conclusion", "[spectrogram][chartcheck]")

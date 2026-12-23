@@ -2664,7 +2664,7 @@ void RBVocalSingAudioProcessorEditor::checkOneNote (std::size_t i)
     c.firstColumn = rbspeccheck::columnsForNote (n.startTime, n.endTime).first;
     c.onsetColumns = rbspeccheck::onsetAllowanceColumns ((int) checkVerdicts.size(),
                                                          rbspeccheck::Params {});
-    rbspeccheck::mergeRuns (checkVerdicts.data(), (int) checkVerdicts.size(), c.runs);
+    rbspeccheck::mergeRuns (checkVerdicts.data(), (int) checkVerdicts.size(), c.runs, rbspeccheck::Params {});
     c.verdict = rbspeccheck::noteVerdict (checkVerdicts.data(), (int) checkVerdicts.size(),
                                           rbspeccheck::Params {}, checkScratch);
     c.bend    = rbspeccheck::bendHint (checkVerdicts.data(), (int) checkVerdicts.size(),
@@ -2769,7 +2769,14 @@ void RBVocalSingAudioProcessorEditor::updateCheckReadout()
         else switch (v.state)
         {
             case rbspeccheck::State::Found:    what = "ok"; break;
-            case rbspeccheck::State::Off:      what = "move " + steps (v.offset); break;
+            case rbspeccheck::State::Off:
+                // Only slightly off: the singer may sit sharp or flat on a right note, so no move
+                // is suggested; still on the Shift+arrow list, to be judged by ear.
+                if (rbspeccheck::slightlyOff (v.state, v.offset, rbspeccheck::Params {}))
+                    what = v.offset > 0.0f ? "audio slightly above" : "audio slightly below";
+                else
+                    what = "move " + steps (v.offset);
+                break;
             case rbspeccheck::State::Octave:
                 what = v.offset > 0.0f ? "audio an octave above" : "audio an octave below";
                 break;

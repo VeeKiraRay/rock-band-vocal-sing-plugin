@@ -89,6 +89,12 @@ struct Params
     // setting: a chart moves in whole semitones, so drift inside one is not a charting error.
     double foundSt = 0.5;
 
+    // An Off voice nearer than this to the chart is only slightly off: the singer sits a little
+    // sharp or flat, and the note may well be right. Its own colour and wording, and Fix all's
+    // confident moves start here. Measured on official charts: below it, a move would mostly
+    // follow singers who sit off a correctly charted note.
+    double slightlySt = 0.75;
+
     // The farthest a voice still reads as Off; beyond it, Not found.
     double searchSt = 3.0;
 
@@ -967,7 +973,14 @@ struct Run
     int   count     = 0;
     State state     = State::Unknown;
     int   direction = 0;   // Off and Octave: +1 the voice is above the chart, -1 below; else 0
+    bool  slightly  = false;   // Off, but nearer than Params::slightlySt
 };
+
+// Off, but only slightly (Params::slightlySt).
+inline bool slightlyOff (State s, float offset, const Params& p) noexcept
+{
+    return s == State::Off && std::abs (offset) < (float) p.slightlySt;
+}
 
 inline int directionOf (const Verdict& v) noexcept
 {
@@ -976,18 +989,21 @@ inline int directionOf (const Verdict& v) noexcept
     return v.offset > 0.0f ? 1 : -1;
 }
 
-// Consecutive columns with the same state and direction, as runs. Every column is in exactly
-// one run, Unknown and Silent included, so a drawer can walk them in order. out is reused.
-inline void mergeRuns (const Verdict* v, int n, std::vector<Run>& out)
+// Consecutive columns with the same state, direction and slightness, as runs. Every column is
+// in exactly one run, Unknown and Silent included, so a drawer can walk them in order. out is
+// reused.
+inline void mergeRuns (const Verdict* v, int n, std::vector<Run>& out, const Params& p = {})
 {
     out.clear();
     for (int i = 0; i < n; ++i)
     {
-        const int d = directionOf (v[i]);
-        if (! out.empty() && out.back().state == v[i].state && out.back().direction == d)
+        const int  d  = directionOf (v[i]);
+        const bool sl = slightlyOff (v[i].state, v[i].offset, p);
+        if (! out.empty() && out.back().state == v[i].state && out.back().direction == d
+            && out.back().slightly == sl)
             ++out.back().count;
         else
-            out.push_back ({ i, 1, v[i].state, d });
+            out.push_back ({ i, 1, v[i].state, d, sl });
     }
 }
 

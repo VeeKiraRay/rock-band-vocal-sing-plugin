@@ -122,6 +122,7 @@ inline const juce::Colour kLabelBackingColour  { 0xc0080818 };
 // the strip, where the bar still shows that a note is charted. Silent and unchecked columns get
 // no strip at all.
 inline const juce::Colour kCheckFoundColour    { 0xff40e878 };   // a voice on the note
+inline const juce::Colour kCheckSlightlyColour { 0xff00b894 };   // a voice slightly off: a bluer green
 inline const juce::Colour kCheckOffColour      { 0xffff5040 };   // a voice a few semitones off
 inline const juce::Colour kCheckOctaveColour   { 0xfffff066 };   // a voice an octave off
 inline const juce::Colour kCheckNotFoundColour { 0xff000000 };   // audio, but no voice near it

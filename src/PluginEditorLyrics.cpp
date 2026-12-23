@@ -4,7 +4,8 @@
 
 // The scrolling / static lyric strips (bottom = Main/HARM1, top = HARM2+HARM3 in
 // Harmonies mode). Shared colours and the lyric-suffix helpers live in
-// EditorVisuals.h. The highway and stats panels are in PluginEditorHighway.cpp.
+// EditorVisuals.h. The highway is in PluginEditorHighway.cpp, the stats panel in
+// PluginEditorStats.cpp.
 
 // ─── Lyric strip ──────────────────────────────────────────────────────────────
 

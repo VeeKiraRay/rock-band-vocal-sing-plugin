@@ -39,8 +39,7 @@ private:
     // none/unvoiced. Body next to updateNoteHits, which fills the history it reads.
     TrailSample heardDetection() const;
     // Accumulates per-note sung-within-tolerance spans and the pitch trail each
-    // frame. Body in PluginEditorHighway.cpp next to the scoring helpers it shares
-    // with the traffic light.
+    // frame. Body in PluginEditorScoring.cpp.
     void updateNoteHits  ();
 
     // A pass's scoring state: its last hop's detection-timeline time, pitch and gate state.
@@ -58,7 +57,7 @@ private:
     // (scoreSweep), so a sweep's gold is a played pass's: scores one hop - closes the
     // interval the pass's previous hop opened onto the note and slide spans, and counts a
     // percussion tap at this hop. hopT on the detection timeline. Bodies in
-    // PluginEditorHighway.cpp, next to updateNoteHits.
+    // PluginEditorScoring.cpp, next to updateNoteHits.
     void scoreHop (HopScoring& st, double hopT, float midiF, bool voiced);
     void scoreInterval (double segStart, double segEnd, bool segVoiced, float segMidiF);
     // Percussion windows that closed without a tap, up to resolveTo (detection timeline)

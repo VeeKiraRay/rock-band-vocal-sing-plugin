@@ -5,9 +5,10 @@
 #include "TooltipBounds.h"   // rbtip::tooltipBounds - tooltip placement
 
 // The editor's lifecycle, input, the VBlank frame loop, layout and the paint dispatcher.
-// The draw routines live in PluginEditorHighway.cpp and PluginEditorLyrics.cpp, the
-// popups in EditorPopups.h, the spectrogram overlay and chart check in
-// PluginEditorSpectrogram.cpp, and Save take with the stem tools in PluginEditorActions.cpp.
+// The draw routines live in PluginEditorHighway.cpp, PluginEditorStats.cpp and
+// PluginEditorLyrics.cpp, scoring in PluginEditorScoring.cpp, the popups in EditorPopups.h,
+// the spectrogram overlay and chart check in PluginEditorSpectrogram.cpp, and Save take
+// with the stem tools in PluginEditorActions.cpp.
 
 // ─── Tooltip LookAndFeel ─────────────────────────────────────────────────────
 // Enlarges the tooltip font to 15 pt. JUCE 7 has no getTooltipFont(), so getTooltipBounds()

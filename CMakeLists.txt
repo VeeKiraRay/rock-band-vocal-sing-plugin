@@ -75,6 +75,8 @@ target_sources(RBVocalSing
         src/PluginEditorLyrics.cpp
         src/PluginEditorSpectrogram.cpp
         src/PluginEditorActions.cpp
+        src/PluginEditorScoring.cpp
+        src/PluginEditorStats.cpp
 )
 
 target_compile_definitions(RBVocalSing
@@ -117,6 +119,8 @@ if (RBVS_BUILD_TESTS)
             src/PluginEditorLyrics.cpp
             src/PluginEditorSpectrogram.cpp
             src/PluginEditorActions.cpp
+            src/PluginEditorScoring.cpp
+            src/PluginEditorStats.cpp
             tests/TestMain.cpp
             tests/PitchDetectionTests.cpp
             tests/PitchDetectorTests.cpp

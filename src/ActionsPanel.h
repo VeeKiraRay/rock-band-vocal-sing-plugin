@@ -118,7 +118,7 @@ public:
         static const juce::String kTipAlign =
             "Move the notes the chart check finds off to the pitch the audio shows. A "
             "confirmation lists how many first, and one undo reverts it. Needs Allow edits, "
-            "Solo mode, and Check chart on a built spectrogram.";
+            "Solo mode, and Compare to audio on a built spectrogram.";
         setupLabel (alignLabel, "Pitches", kTipAlign);
         stylePopupBtn (alignBtn, kTipAlign);
         alignBtn.onClick = [this]

@@ -113,7 +113,9 @@ public:
             refreshFromEditor();
         };
 
-        setupLabel (hideLabel, "Hide chart notes", kTipHide);
+        setupHeader (chartHeader, "CHART NOTES");
+
+        setupLabel (hideLabel, "Hide notes", kTipHide);
         setupToggle (hideToggle, false, kTipHide);
         hideToggle.onClick = [this]
         {
@@ -121,7 +123,7 @@ public:
             refreshFromEditor();
         };
 
-        setupLabel (checkLabel, "Check chart", kTipCheck);
+        setupLabel (checkLabel, "Compare to audio", kTipCheck);
         checkCombo.addItem ("Off",        1);
         checkCombo.addItem ("Precision",  2);
         checkCombo.addItem ("Soft start", 3);
@@ -136,9 +138,10 @@ public:
         };
 
         statusText.setFont (juce::Font (15.0f));
-        // Centred in an area sized for two lines: a one-line status ("Ready.") sits in the
-        // middle of it rather than leaving a line-sized hole above the button.
-        statusText.setJustificationType (juce::Justification::centredLeft);
+        // Top of an area sized for two lines, directly under Show spectrogram, whose state it
+        // reports: a one-line status ("Ready.") leaves its spare line below it, apart from
+        // the CHART NOTES section.
+        statusText.setJustificationType (juce::Justification::topLeft);
         addAndMakeVisible (statusText);
 
         setupLabel (regenLabel, "Rebuild", kTipRegen);
@@ -225,16 +228,19 @@ public:
     // Two lines of the 15 pt status text plus the Label's border: every message is written
     // to fit in two.
     static constexpr int kStatusH = 40;
-    // Header + a 2-line note + the three switches + a 2-line status + Regenerate, then the
-    // TUNING section (Resolution, Brightness, Contrast, Palette, Pitch range, Restore), padded.
+    // Header + a 2-line note + Show + a 2-line status, then the CHART NOTES section (Hide
+    // notes, Compare to audio), the TUNING section (Resolution, Brightness, Contrast,
+    // Palette, Pitch range, Restore) and Regenerate, padded.
     static constexpr int kH = 2 * settingsLayout::kPad
                             + settingsLayout::kHdrH + settingsLayout::kHdrGap
                             + 2 * settingsLayout::kRowH + settingsLayout::kRowGap  // note
-                            + 3 * (settingsLayout::kRowH + settingsLayout::kRowGap)  // show, hide, check
-                            + kStatusH + settingsLayout::kRowGap                   // status
-                            + (settingsLayout::kRowH + settingsLayout::kRowGap)      // Regenerate
+                            + (settingsLayout::kRowH + settingsLayout::kRowGap)      // Show
+                            + kStatusH                                             // status (see resized)
+                            + settingsLayout::sectionH (2)                           // CHART NOTES
                             + settingsLayout::kSecGap
-                            + settingsLayout::sectionH (6);                          // TUNING
+                            + settingsLayout::sectionH (6)                           // TUNING
+                            + settingsLayout::kSecGap
+                            + (settingsLayout::kRowH + settingsLayout::kRowGap);     // Regenerate
 
     void resized() override
     {
@@ -261,15 +267,21 @@ public:
         area.removeFromTop (kRowGap);
 
         layoutRow (showLabel, showToggle, 24);
-        layoutRow (hideLabel, hideToggle, 24);
-        layoutRow (checkLabel, checkCombo);
 
         // Full width rather than a labelled row: "out of date" has to say what to do about
-        // it, which does not fit beside a label.
+        // it, which does not fit beside a label. Directly under the Show row, whose row gap
+        // moves below the status; a row gap rather than a section gap before CHART NOTES,
+        // since the status area's spare line already separates a one-line status from the
+        // header.
+        area.setTop (area.getY() - kRowGap);
         statusText.setBounds (area.removeFromTop (kStatusH));
         area.removeFromTop (kRowGap);
 
-        layoutRow (regenLabel, regenBtn, 130);
+        chartHeader.setBounds (area.removeFromTop (kHdrH));
+        area.removeFromTop (kHdrGap);
+
+        layoutRow (hideLabel, hideToggle, 24);
+        layoutRow (checkLabel, checkCombo);
 
         area.removeFromTop (kSecGap);
         tuneHeader.setBounds (area.removeFromTop (kHdrH));
@@ -281,6 +293,11 @@ public:
         layoutRow (paletteLabel,  paletteCombo);
         layoutRow (rangeLabel,    rangeCombo);
         layoutRow (restoreLabel,  restoreBtn, 90);
+
+        // Last: needed only when the audio changed, and the out-of-date status says where
+        // it is.
+        area.removeFromTop (kSecGap);
+        layoutRow (regenLabel, regenBtn, 130);
     }
 
 private:
@@ -355,8 +372,8 @@ private:
 
     Callbacks cbs;
 
-    juce::Label        specHeader, noteLabel, showLabel, hideLabel, checkLabel, statusText,
-                       regenLabel;
+    juce::Label        specHeader, noteLabel, showLabel, statusText, regenLabel;
+    juce::Label        chartHeader, hideLabel, checkLabel;
     juce::ToggleButton showToggle, hideToggle;
     juce::ComboBox     checkCombo;
     juce::TextButton   regenBtn { "Regenerate" };

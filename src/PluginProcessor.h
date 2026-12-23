@@ -68,7 +68,7 @@ struct NoteInfo {
 // Solo reads PART VOCALS; Harmonies combines HARM1/HARM2/HARM3 on one highway.
 enum class VocalMode { Solo = 0, Harmonies = 1 };
 
-// The Spectrogram popup's Check chart: off, every column of the check (Precision), every column
+// The Spectrogram popup's Compare to audio: off, every column of the check (Precision), every column
 // with the note's onset allowance in the colour that follows it (SoftStart), or one colour per
 // note from its conclusion (Median). See SpectrogramChartCheck.h.
 enum class ChartCheckView { Off = 0, Precision = 1, SoftStart = 2, Median = 3 };
@@ -192,11 +192,11 @@ public:
     // survive the plugin instance, so a persisted On would start a whole-song analysis on
     // every project open. Declared after reaperApi, whose address the cache's reader holds.
     bool          spectrogramOn { false };
-    // Hide chart notes, for looking at the heatmap alone. Applies only while the heatmap is
+    // Hide notes, for looking at the heatmap alone. Applies only while the heatmap is
     // shown (the editor's chartNotesHidden()), and session-only like the switch above, so a
     // project can never open with its notes missing.
     bool          spectrogramHideNotes { false };
-    // Check chart: mark each note with what the heatmap holds at its pitch (the editor's
+    // Compare to audio: mark each note with what the heatmap holds at its pitch (the editor's
     // chartCheckView(), SpectrogramChartCheck.h). Also only while the heatmap is shown, and
     // session-only like the two above: the results are rebuilt from the heatmap, which is.
     ChartCheckView spectrogramCheckChart { ChartCheckView::Off };

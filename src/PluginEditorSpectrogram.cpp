@@ -469,7 +469,7 @@ void RBVocalSingAudioProcessorEditor::stepToNoteToCheck (bool forward)
     }
     if (! chartCheckOn())
     {
-        flashMsg ("No chart check to find notes to check - show the spectrogram and turn on Check chart");
+        flashMsg ("No chart check to find notes to check - show the spectrogram and turn on Compare to audio");
         return;
     }
     if (chartNotesHidden())
@@ -537,7 +537,7 @@ void RBVocalSingAudioProcessorEditor::alignToAudio()
     }
     if (! chartCheckOn())
     {
-        flashMsg ("Align to audio needs the chart check - show the spectrogram and turn on Check chart");
+        flashMsg ("Align to audio needs the chart check - show the spectrogram and turn on Compare to audio");
         return;
     }
     if (chartNotesHidden())

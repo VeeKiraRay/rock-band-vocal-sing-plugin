@@ -87,7 +87,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     // (chartMinPitch/chartMaxPitch) is untouched. With the heatmap hidden the widening is zero,
     // so the plain highway is exactly what it was.
     const bool heatOn      = audioProcessor.spectrogramOn;
-    const bool notesHidden = chartNotesHidden();   // the popup's Hide chart notes
+    const bool notesHidden = chartNotesHidden();   // the popup's Hide notes
     const bool heatFixed = heatOn && specTuning.range == rbspec::PitchRange::Full;
     const int  heatExtra = heatOn ? rbspec::extraSemitones (specTuning.range) : 0;
     const auto shape     = [heatExtra] (rbhighway::Range r) { return rbhighway::widenedRange (r, heatExtra); };

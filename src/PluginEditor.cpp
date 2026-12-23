@@ -386,7 +386,7 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
                     break;
                 case SpecState::Ready:    s.status = "Ready."; break;
                 case SpecState::Stale:
-                    s.status = "Out of date: the audio changed. Press Regenerate to analyse it again.";
+                    s.status = "Out of date: the audio changed. Press Regenerate below to analyse it again.";
                     break;
             }
             return s;
@@ -733,7 +733,7 @@ bool RBVocalSingAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
         return true;
     }
 
-    // H: Hide chart notes, the Spectrogram popup's checkbox. Plain H only - with Ctrl, Alt
+    // H: Hide notes, the Spectrogram popup's checkbox. Plain H only - with Ctrl, Alt
     // or Cmd held the key is left to REAPER's own shortcuts. Only where the heatmap can
     // exist at all, matching the checkbox. With the heatmap off nothing on screen changes,
     // so a flash says what the key did; with it on, the notes and the corner note do.
@@ -745,8 +745,8 @@ bool RBVocalSingAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
         const bool hide = ! audioProcessor.spectrogramHideNotes;
         setChartNotesHidden (hide);
         if (! audioProcessor.spectrogramOn)
-            flashMsg (hide ? "Hide chart notes on - applies while the spectrogram is shown"
-                           : "Hide chart notes off");
+            flashMsg (hide ? "Hide notes on - applies while the spectrogram is shown"
+                           : "Hide notes off");
         return true;
     }
 

@@ -278,7 +278,7 @@ private:
     // it is clicked.
     void setSpectrogramOn (bool on);
     void regenerateSpectrogram();
-    // The popup's Hide chart notes. Only while the heatmap is shown: hidden notes on a plain
+    // The popup's Hide notes. Only while the heatmap is shown: hidden notes on a plain
     // highway would look broken, with nothing on screen saying why. While hidden, the bars,
     // their labels and percussion are not drawn, the arrowhead does not snap onto lanes it
     // cannot show, and hitTestNote finds nothing, so no note can be dragged blind. Scoring
@@ -289,7 +289,7 @@ private:
     {
         return audioProcessor.spectrogramOn && audioProcessor.spectrogramHideNotes;
     }
-    // The popup's Check chart: a strip along each bar's bottom edge saying what the heatmap
+    // The popup's Compare to audio: a strip along each bar's bottom edge saying what the heatmap
     // holds at the note's pitch (SpectrogramChartCheck.h) - every column (Precision), or one
     // colour for the whole note from its conclusion (Median). Only while the heatmap is shown:
     // hidden, the cache stops building, so the check would show half a song. Hidden notes hide

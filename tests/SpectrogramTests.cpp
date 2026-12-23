@@ -1,12 +1,12 @@
 #include "Spectrogram.h"
-#include "EditorVisuals.h"   // kHighwayBg — the colour every palette must start on
+#include "EditorVisuals.h"   // kHighwayBg - the colour every palette must start on
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include <cmath>
 #include <limits>
 #include <string>
 
-// rbspec — the pure rules behind the spectrogram overlay. The load-bearing cases are the
+// rbspec - the pure rules behind the spectrogram overlay. The load-bearing cases are the
 // geometric ones: a 220 Hz spike must land on lane 57 after both remaps, a heat row must
 // sit behind exactly the bar drawn on its lane, and no column or row may fall between two
 // pixels and vanish, since a harmonic line that disappears at some zoom levels is the one
@@ -204,7 +204,7 @@ TEST_CASE ("spectrogram: a screen row samples the lane drawn on it", "[spectrogr
     REQUIRE (rowPitch (r.first + r.frac) == Approx (56.95).margin (1e-6));
 
     // Every pixel reads only rows inside its own pitch span (or, when interpolating, the
-    // point at its middle), top to bottom — so the outermost pixels read the band's
+    // point at its middle), top to bottom - so the outermost pixels read the band's
     // outermost lanes and nothing beyond them.
     const double noteH = (double) h / 49.0;
     for (int y = 0; y < h; ++y)

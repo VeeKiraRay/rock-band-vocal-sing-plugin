@@ -3,16 +3,13 @@
 #include <array>
 #include <cmath>
 
-// Audible lead — how far the position the editor draws from runs ahead of what is heard.
-//
-// Pure and JUCE-free (header-only) so the filter is unit-tested without REAPER.
+// Audible lead - how far the position the editor draws from runs ahead of what is heard.
 //
 // While playing, the editor's position comes from processBlock, i.e. from audio being
-// *rendered*. REAPER renders ahead of what is *heard*: by the output buffer, and on tracks
-// not monitoring live input by anticipative FX processing (~200 ms by default). Found
-// 2026-11-12 as a step back on every stop: switching anticipative FX off cut it from ~200 ms
-// to the 20-50 ms of the output buffer. REAPER's GetPlayPosition() is the latency-
-// compensated "what you hear" position, so the lead is measured as
+// *rendered*. REAPER renders ahead of what is *heard*: by the output buffer (20-50 ms), and
+// on tracks not monitoring live input by anticipative FX processing (~200 ms by default).
+// REAPER's GetPlayPosition() is the latency-compensated "what you hear" position, so the
+// lead is measured as
 //
 //     lead = position drawn this frame - GetPlayPosition()
 //
@@ -29,10 +26,10 @@ namespace rblead
 constexpr int kWindow = 9;
 
 // A sample further than this from zero is a seek or a loop wrap caught mid-flight, not a
-// latency. Measured 2026-11-12 (Windows, 48 kHz): 52 ms at 128-sample blocks and 305 ms at
-// 2048 with anticipative FX off; 270 ms and 675 ms with it on - the lead grows with the
-// buffer, so a 4096 buffer with anticipative FX can pass a second. Two seconds leaves room
-// for that while still rejecting real seeks, which the median handles below this anyway.
+// latency. Measured on Windows at 48 kHz: 52 ms at 128-sample blocks and 305 ms at 2048
+// with anticipative FX off; 270 ms and 675 ms with it on - the lead grows with the buffer,
+// so a 4096 buffer with anticipative FX can pass a second. Two seconds leaves room for that
+// while still rejecting real seeks, which the median handles below this anyway.
 constexpr double kMaxPlausibleSec = 2.0;
 
 // Samples needed before the value is reported at all.

@@ -14,24 +14,23 @@ static const char* const kNoteNames[] = {
 
 // Octave numbering: middle C (MIDI 60) is C3, so the RB vocal band 36-84 reads C1-C5.
 //
-// This is the Yamaha/Roland convention, and it is the one Rock Band charting works in — the
+// This is the Yamaha/Roland convention, and it is the one Rock Band charting works in - the
 // point of these names is to be read next to REAPER's MIDI editor, so they have to agree
 // with it. Scientific pitch notation is the other convention in common use: it puts middle C
 // at C4 and would name the same band C2-C6, one digit higher everywhere. Both describe
 // identical MIDI numbers; only the printed digit differs, and nothing functional reads these
 // strings.
 //
-// Deliberately a constant rather than a setting. There is one DAW beside this plugin and it
-// shows one convention, so a second display-convention row in Settings would be a control
-// nobody moves. Every note name in the plugin is formatted here, so making it a setting
-// later is a small, contained change if that ever stops being true.
+// A constant rather than a setting: the DAW beside this plugin shows one convention. Every
+// note name in the plugin is formatted here, so making it a setting would be a small,
+// contained change.
 constexpr int kOctaveOfMidiZero = -2;
 
 // A MIDI pitch as a note name ("D#4"), and the bracketed form the highway's note
 // markings draw ("[D#4]").
 //
 // Both hand back a reference into a table built on first use, because these are called once
-// per visible note per frame and paint must not allocate a juce::String — the same rule the
+// per visible note per frame and paint must not allocate a juce::String - the same rule the
 // finalizeChart render cache exists to uphold. 128 entries is the whole MIDI range, so the
 // table is tiny and never needs invalidating.
 //
@@ -71,9 +70,9 @@ inline const juce::Colour kHighwayBg   { 0xff080818 };
 // Lane shading: a dark green behind the shaded lanes (Piano keys or Every other lane), the
 // one hue no highway overlay uses. Restated in Spectrogram.h (kLaneShadeArgb), pinned by a test.
 inline const juce::Colour kLaneShadeColour { 0xff0b2618 };
-inline const juce::Colour kNoteColour  { 0xff00d4ff };  // Main / HARM1 — cyan
-inline const juce::Colour kHarm2Colour { 0xffd99000 };  // HARM2 — dark amber
-inline const juce::Colour kHarm3Colour { 0xffc46a3a };  // HARM3 — burnt brown
+inline const juce::Colour kNoteColour  { 0xff00d4ff };  // Main / HARM1 - cyan
+inline const juce::Colour kHarm2Colour { 0xffd99000 };  // HARM2 - dark amber
+inline const juce::Colour kHarm3Colour { 0xffc46a3a };  // HARM3 - burnt brown
 // Clearly lighter than kPhraseSepColour so the "now" line the sung-pitch arrow
 // points at stands apart from the phrase separators.
 inline const juce::Colour kPlayheadCol { 0xff8888aa };
@@ -81,16 +80,16 @@ inline const juce::Colour kLyricBg     { 0xff0d0d22 };
 inline const juce::Colour kStatsBg     { 0xff0d0d1a };
 inline const juce::Colour kControlsBg       { 0xff1a1a1a };
 inline const juce::Colour kOverdriveTextColour { 0xffffd000 };  // golden yellow for overdrive lyrics
-// Sung-within-tolerance note fill (hit highlighting). Gold on every part — the RB
-// "spark trail" language. A white overlay was tried first and read too faint on cyan
-// (green+blue already maxed, only the red channel could move).
+// Sung-within-tolerance note fill (hit highlighting). Gold on every part - the RB "spark
+// trail" language. A white overlay would read too faint on cyan, where green and blue are
+// already at maximum and only red can move.
 inline const juce::Colour kNoteHitColour       { 0xffffd000 };
-// Sung-pitch contour of the current pass (pitch trail) — faint white so it reads
+// Sung-pitch contour of the current pass (pitch trail) - faint white so it reads
 // over the dark background and every part colour without competing with the bars.
 inline const juce::Colour kPitchTrailColour    { 0x66ffffff };
 // Octave-guard doubt: the stretch of trail (and the arrowhead) where the detector may
 // have landed an octave too low. Deliberately the same red family as the MISS traffic
-// light — they never appear on the same element, and "red = do not trust this" is one
+// light - they never appear on the same element, and "red = do not trust this" is one
 // idea worth stating once. Opaque, unlike the trail it overlays, so a doubtful stretch
 // reads at a glance against the faint white contour.
 inline const juce::Colour kOctaveDoubtColour   { 0xffff3b30 };

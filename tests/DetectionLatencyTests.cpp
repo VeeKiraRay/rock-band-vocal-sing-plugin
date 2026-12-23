@@ -17,19 +17,19 @@
 // measure both, in milliseconds, so the difference is a number instead of a theory.
 //
 // Three separate contributions make up these figures:
-//   1. window fill   — a 768-sample window spans ~32 ms, and the new content must
+//   1. window fill   - a 768-sample window spans ~32 ms, and the new content must
 //                      dominate it before the NSDF locks on (inherent to the method)
-//   2. window anchor — a hop's window ends at the sample that triggered it, so filing the
+//   2. window anchor - a hop's window ends at the sample that triggered it, so filing the
 //                      estimate there dated it ~16 ms late. Fixed: processBlock now
 //                      anchors hop timestamps at the window centre, which is what took
 //                      the onset figure below from ~2 hops to ~0.5.
-//   3. median-of-3   — group delay on a pitch step, and only once the history has filled:
+//   3. median-of-3   - group delay on a pitch step, and only once the history has filled:
 //                      medianCount resets on every unvoiced hop, so an onset out of
 //                      silence publishes its first estimate unfiltered while a legato
 //                      pitch step does not.
 //
 // (3) is why a mid-phrase syllable is still reported ~2 hops later than a phrase-start
-// onset — the asymmetry that made a single calibration value unable to suit both. About
+// onset - the asymmetry that made a single calibration value unable to suit both. About
 // one of those hops is the median itself; the other is (1) being harder mid-phrase, where
 // the NSDF must overcome the *previous* note still filling the window rather than silence.
 // Correcting the median half in the timestamp was considered and rejected: subtracting a
@@ -136,7 +136,7 @@ namespace
 // The three measurements share one feed per host rate, so the numbers are directly
 // comparable and the expensive part (a few seconds of synthesized audio through the
 // full front end) runs once. The queue is drained between segments because it holds
-// only kHopQueueCapacity hops — the same reason updateNoteHits drains every frame.
+// only kHopQueueCapacity hops - the same reason updateNoteHits drains every frame.
 
 TEST_CASE ("latency: detection chain reports onsets and legato steps late by a measurable amount",
            "[pitch][latency]")
@@ -144,7 +144,7 @@ TEST_CASE ("latency: detection chain reports onsets and legato steps late by a m
     const double sampleRate = GENERATE (44100.0, 48000.0);
 
     RBVocalSingAudioProcessor proc;
-    proc.pitchMethod.store (2);   // MPM — the algorithm the editor fixes at startup
+    proc.pitchMethod.store (2);   // MPM - the algorithm the editor fixes at startup
 
     LatencyPlayHead playHead;
     Feeder feeder (proc, playHead, sampleRate, 512);
@@ -162,7 +162,7 @@ TEST_CASE ("latency: detection chain reports onsets and legato steps late by a m
 
     // ── 2. Legato pitch step (mid-phrase syllable) ────────────────────────────
     // No silence between the tones, so the RMS gate never closes and the median-of-3
-    // history stays full — the case where its group delay actually applies.
+    // history stays full - the case where its group delay actually applies.
     const double tStep = feeder.now();
     feeder.feed (kC4Hz, 0.5f, 0.50);
     const auto stepHops = feeder.drain();
@@ -189,8 +189,8 @@ TEST_CASE ("latency: detection chain reports onsets and legato steps late by a m
           << " | step-minus-onset " << (stepMs - onsetMs) << " ms"
           << " | gate close " << offMs << " ms");
 
-    // Bounds are stated in hops, since that is what these latencies are actually made of
-    // — every figure below came out identical in hops at both host rates, and expressing
+    // Bounds are stated in hops, since that is what these latencies are actually made of -
+    // every figure below came out identical in hops at both host rates, and expressing
     // them in milliseconds would make the test rate-specific for no benefit.
     const double hopMs = 256.0 / (sampleRate / std::lround (sampleRate / 24000.0)) * 1000.0;
 
@@ -199,8 +199,8 @@ TEST_CASE ("latency: detection chain reports onsets and legato steps late by a m
     REQUIRE (stepMs  > 0.0);
 
     // An onset costs ~0.5 hop with the window-centre anchor in place. The upper bound is
-    // set at one hop specifically to fail if that anchor is ever reverted, which would
-    // put this back at ~2 hops.
+    // one hop, so the test fails if that anchor is ever removed, which puts this at ~2
+    // hops.
     REQUIRE (onsetMs < 1.0 * hopMs);
 
     // A legato step costs ~2.5 hops: the ~0.5 above plus the mid-phrase penalty below.

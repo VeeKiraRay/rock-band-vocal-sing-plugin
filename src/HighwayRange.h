@@ -4,20 +4,17 @@
 #include <iterator>
 #include <vector>
 
-// Highway pitch axis — turn a chart's raw note min/max into the range actually drawn.
+// Highway pitch axis - turn a chart's raw note min/max into the range actually drawn.
 //
-// Pure and JUCE-free (header-only, no .cpp) so the unit tests can exercise the axis
-// rules without constructing an editor or a Graphics context. drawHighway calls this
-// once per section per frame; the rules live here rather than inline because the
-// section-transition branch needs the same computation for two sections at once.
-//
-// Each rule below was settled in the 2026-08 review of imported charts.
+// Header-only and JUCE-free. drawHighway calls this once per section per frame; the rules
+// live here rather than inline because the section-transition branch needs the same
+// computation for two sections at once.
 
 namespace rbhighway
 {
 
 // The Rock Band vocal range. Notes outside it are not singable in-game, so a chart that
-// contains one is malformed rather than unusual — clamping to this band deliberately
+// contains one is malformed rather than unusual - clamping to this band deliberately
 // draws such a note off-screen instead of letting it stretch the axis for the whole
 // song. No warning is surfaced: this plugin reviews charts, it does not validate them,
 // and dedicated RB authoring tools already check game conventions.
@@ -36,7 +33,7 @@ constexpr int kMinSpan = 12;
 struct Range { float lo, hi; };
 
 // rawLo/rawHi are a section's unpadded note min/max. Order: pad, clamp into the vocal
-// band, then widen to kMinSpan — widening last so it can never be undone by the clamp,
+// band, then widen to kMinSpan - widening last so it can never be undone by the clamp,
 // and always shifted back inside the band rather than allowed to escape it.
 inline Range visibleRange (int rawLo, int rawHi)
 {

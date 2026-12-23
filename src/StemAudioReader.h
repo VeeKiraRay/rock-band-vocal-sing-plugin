@@ -3,7 +3,7 @@
 #include <vector>
 
 // Reads a REAPER track's media-item audio at arbitrary project times, with no transport
-// running — the source the offline stem analyzer detects from.
+// running - the source the offline stem analyzer detects from.
 //
 // Owns one REAPER AudioAccessor. Creating an accessor is expensive, so a caller holds one
 // of these open across frames and only reopens when the target track changes; the
@@ -38,7 +38,7 @@ public:
     bool  isOpen()   const noexcept { return accessor != nullptr; }
     void* getTrack() const noexcept { return openedTrack; }
 
-    // True when the underlying media changed since the previous call — the caller should
+    // True when the underlying media changed since the previous call - the caller should
     // treat anything it derived from earlier reads as stale. Cheap enough to poll.
     bool refresh();
 
@@ -51,7 +51,7 @@ public:
 
     // Reads numSamples of mono audio starting at startSec into dest, converted to float.
     // Returns false when the range holds no audio, in which case dest is filled with
-    // silence rather than left undefined — which is exactly what a gap between items
+    // silence rather than left undefined - which is exactly what a gap between items
     // should look like to the detector.
     //
     // Mono by the plugin's own rule, not REAPER's: it asks for two channels and mixes them

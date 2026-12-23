@@ -39,11 +39,11 @@ PeakResult findNsdfPeak (const float* nsdf, const PeakParams& p) noexcept
 
     // Skip the zero-lag lobe. nsdf(0) is 1 by definition and stays positive for roughly a
     // third of a period, so a walk that begins inside that lobe selects its flank instead
-    // of the true peak — and the flank is highest at the lowest lag, which is why the
-    // symptom was a peak pinned on minLag. Canonical MPM waits for the first negative
-    // crossing from tau = 0; doing it any later (e.g. from minLag) reintroduces the bug
-    // for low notes, and starting the *search* there rather than at tau = 0 would hand
-    // high notes their 2x sub-period instead. Established by the 2026-08 range findings.
+    // of the true peak - and the flank is highest at the lowest lag, pinning the peak on
+    // minLag. Canonical MPM waits for the first negative crossing from tau = 0; doing it
+    // any later (e.g. from minLag) brings the flank back for low notes, and starting the
+    // *search* there rather than at tau = 0 would hand high notes their 2x sub-period
+    // instead.
     int firstNegative = 1;
     while (firstNegative <= p.maxLag && nsdf[firstNegative] > 0.0f)
         ++firstNegative;
@@ -63,7 +63,7 @@ PeakResult findNsdfPeak (const float* nsdf, const PeakParams& p) noexcept
 
     // MPM key-maximum walk: track each positive-going run and take the first whose peak
     // reaches the key threshold. Taking the *first* qualifying run rather than the global
-    // maximum is what rejects octave-down errors — 2τ correlates as well as τ.
+    // maximum is what rejects octave-down errors - 2τ correlates as well as τ.
     int   bestTau  = -1;
     bool  inPos    = false;
     float localMax = 0.0f;
@@ -91,7 +91,7 @@ PeakResult findNsdfPeak (const float* nsdf, const PeakParams& p) noexcept
     if (bestTau < 0)
         return {};
 
-    // A peak sitting on a scan boundary is never a trustworthy pitch — it means the true
+    // A peak sitting on a scan boundary is never a trustworthy pitch - it means the true
     // period is outside the searched range and the walk ran out of room, or a transient
     // pinned the estimate at the cap. Rejecting also guarantees bestTau ± 1 is in range
     // for the interpolation below, so this must stay ahead of it.
@@ -110,8 +110,8 @@ PeakResult findNsdfPeak (const float* nsdf, const PeakParams& p) noexcept
 
     // ── Octave rival ──────────────────────────────────────────────────────────
     // Evidence that the walk above landed an octave too low. For a *correct* pick at lag
-    // tau, nsdf(tau/2) sits in a trough — a signal periodic at tau is not periodic at
-    // tau/2 — so a genuine peak there says the true period is the shorter one and the
+    // tau, nsdf(tau/2) sits in a trough - a signal periodic at tau is not periodic at
+    // tau/2 - so a genuine peak there says the true period is the shorter one and the
     // walk skipped it. That happens when nsdf(tau) is damped below the key threshold
     // while nsdf(2·tau) is not: period-to-period amplitude jitter, creak, and the phasey
     // residue of AI stem separation all do it.
@@ -138,7 +138,7 @@ PeakResult findNsdfPeak (const float* nsdf, const PeakParams& p) noexcept
             for (int tau = lo + 1; tau <= hi; ++tau)
                 if (nsdf[tau] > nsdf[rivalTau]) rivalTau = tau;
 
-            // A genuine local maximum, not the flank of something outside the window —
+            // A genuine local maximum, not the flank of something outside the window -
             // a flank keeps climbing past one edge and would otherwise qualify on height.
             const float rivalVal = nsdf[rivalTau];
             if (rivalVal > 0.0f

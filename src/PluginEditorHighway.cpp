@@ -9,7 +9,7 @@
 
 // Pitch-class-aware wrap: maps an out-of-range MIDI note back into [minP, maxP].
 // Cycles through in-range chart notes that share the same pitch class (by octave index),
-// so C4 maps to C2 and C5 maps to C3 when both C2 and C3 are in the chart — matching
+// so C4 maps to C2 and C5 maps to C3 when both C2 and C3 are in the chart - matching
 // the "same note name in the next octave" intuition. Falls back to a raw modular-semitone
 // wrap if no same-pitch-class note exists in the visible range. The candidate pool is
 // precomputed at chart load (getPitchClassCandidates); the [minP, maxP] clip must stay
@@ -58,7 +58,7 @@ static float scoringPitchFor (float midiF, bool octaveWrap, int minP, int maxP,
 
 // Whether to mark a sample as octave-doubtful. The decision itself is made on the audio
 // thread (see kOctaveRunHops) because it depends on how long the rival persisted, which a
-// consumer holding one sample cannot reconstruct — and because the correction has to obey
+// consumer holding one sample cannot reconstruct - and because the correction has to obey
 // the same rule. Paint only applies the mode gate on top, so what Warn colours red stays
 // exactly the set Warn + correct would have moved.
 static bool isOctaveDoubtful (const rbtake::TrailPoint& s, bool guardOn) noexcept
@@ -67,7 +67,7 @@ static bool isOctaveDoubtful (const rbtake::TrailPoint& s, bool guardOn) noexcep
 }
 
 // Note bars over the spectrogram: a translucent fill and a solid outline in the part colour,
-// so a bar's extent stays readable while the heat it sits on shows through — comparing a
+// so a bar's extent stays readable while the heat it sits on shows through - comparing a
 // note with its audio is the point of the overlay. The gold hit fill thins less, because a
 // sung note should still read as sung at a glance.
 static constexpr float kHeatBarAlpha = 0.35f;
@@ -97,8 +97,8 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
 
     // Chart-less capture. With no notes loaded the highway still draws its axis, the
     // playhead and the sung contour, so a reference pass against a stem can be watched as
-    // it is captured. Nothing outside this function ever depended on a chart — the pitch
-    // trail and Save take have no chart-state gate at all — so the early return that used
+    // it is captured. Nothing outside this function ever depended on a chart - the pitch
+    // trail and Save take have no chart-state gate at all - so the early return that used
     // to sit here was the only thing making capture look blocked. Every note-driven loop
     // below is already inert on an empty list (lower_bound returns end(); the section and
     // separator vectors are empty), so only the pitch axis needs a different source.
@@ -107,7 +107,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     // Octave wrapping is a scoring concept: it maps a sung pitch onto the octave the chart
     // expects. With no chart there is nothing to expect, so out-of-band samples should break
     // the contour exactly as they do with the setting off. (wrapPitchIntoRange would not
-    // misbehave — an empty candidate pool falls through to its modular wrap — but wrapping
+    // misbehave - an empty candidate pool falls through to its modular wrap - but wrapping
     // onto a range nothing chose is a fiction.) Reachable rather than theoretical: the
     // detector band is 60-1200 Hz, MIDI ~34.6-86.1, wider than the drawn 36-84 at both ends.
     const bool wrapOn = octaveWrap && ! chartLess;
@@ -115,8 +115,8 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     // Compute the visible pitch range for the current section, with a smooth
     // transition on section change driven by playback time (no extra state needed).
     // Smoothstep interpolation over kTransitionDur seconds after each boundary.
-    // The pad/clamp/min-span rules live in rbhighway::visibleRange (HighwayRange.h) so
-    // they are unit-testable and stated once for both sides of a transition.
+    // The pad/clamp/min-span rules live in rbhighway::visibleRange (HighwayRange.h), stated
+    // once for both sides of a transition.
     //
     // Chart-less falls back to the whole singable band: nothing can drop off-screen, and the
     // axis stays put while a take is captured. The section loop below is inert there (no
@@ -207,8 +207,9 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
         }
     }
 
-    // Cache this frame's geometry so mouse hit-testing (hitTestNote) matches exactly
-    // what's on screen — fMinP/fMaxP animate on section changes, so we must not recompute.
+    // Cache this frame's geometry so mouse hit-testing (hitTestNote) matches exactly what
+    // is on screen: fMinP/fMaxP animate on section changes, so a recomputed range would not
+    // match.
     lastHighwayArea = area;
     lastFMinP = fMinP;
     lastFMaxP = fMaxP;
@@ -231,7 +232,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     hwLap (msBg);
 #endif
 
-    // Note bars, bend connectors, and lyric labels — clipped to highway area.
+    // Note bars, bend connectors, and lyric labels - clipped to highway area.
     // Rendered one part at a time so bend-connector tracking stays per-part and
     // the z-order (Harm3 → Harm2 → Main) keeps the lead on top.
     g.saveState();
@@ -239,7 +240,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     const juce::Font labelFont (10.0f, juce::Font::bold);
     g.setFont (labelFont);
 
-    // Note markings — the labels above the bars. Collected here and placed after every part
+    // Note markings - the labels above the bars. Collected here and placed after every part
     // has been drawn, because the yield rule runs Main-first while the bars run Main-last
     // (z-order), and because a label must be able to see bars belonging to parts that have
     // not been drawn yet.
@@ -274,13 +275,13 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
 
     // Visible time window. Notes are sorted by startTime, so each part can binary-search
     // to the first potentially-visible note and stop once notes scroll past the right
-    // edge — O(visible) per frame instead of O(all notes), independent of song length.
+    // edge - O(visible) per frame instead of O(all notes), independent of song length.
     const double visibleLeft = t + (double) (area.getX()    - phX) / pixPerSec;
     const double leftTime    = visibleLeft - kNoteLookback;
     const double rightTime   = t + (double) (area.getRight() - phX) / pixPerSec;
 
     // Detection placement (see detectionOffsetSec): detOffset moves a raw sample time onto
-    // the chart, detLead is how far the detector runs ahead of the listener's ears — zero
+    // the chart, detLead is how far the detector runs ahead of the listener's ears - zero
     // with a live mic, calibration-wide for playback, whose audio has been analysed but is
     // not yet audible. `heard` is the sample being heard now; the marker shows it and the
     // contour stops there while playing, so the picture matches the ears in both modes.
@@ -294,18 +295,19 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
 
     // Chart check: what the heatmap holds at a note's pitch, along the bar's bottom edge
     // (advanceChartCheck), on the axis labels' dark backing so the colour reads over bright
-    // heat, the bar's own fill and the lane shading alike. Half the bar's height, 5 to 9 px: a
-    // third, 3 to 6, left a single pixel of colour on the ~5-7 px bars of a Full range axis
-    // (user, 2026-12-21). It covers the note from its bottom edge but leaves the top 2 px of the
-    // bar, and so of its gold, showing; what does not fit hangs below the bar instead, which
-    // only small bars need. Not clipped at the playhead, unlike the gold: the heatmap covers
-    // what is still to come. Silent and unchecked columns draw nothing.
+    // heat, the bar's own fill and the lane shading alike. Half the bar's height, 5 to 9
+    // px, so it stays readable on the ~5-7 px bars of a Full range axis. It covers the note
+    // from its bottom edge but leaves the top 2 px of the bar, and so of its gold, showing;
+    // what does not fit hangs below the bar instead, which only small bars need. Not
+    // clipped at the playhead, unlike the gold: the heatmap covers what is still to come.
+    // Silent and unchecked columns draw nothing.
     //
-    // Precision draws every column's state; Soft start the same, but the note's onset allowance
-    // (the columns its conclusion leaves out) takes the colour of what follows it; Median one
-    // colour across the whole bar, the note's conclusion (rbspeccheck::noteVerdict). Within notes that pass, about a fifth of the
-    // columns are not green - scoops, vibrato peaks, consonants - which Precision shows and
-    // Median does not.
+    // Precision draws every column's state; Soft start the same, but the note's onset
+    // allowance (the columns its conclusion leaves out) takes the colour of what follows
+    // it; Median one colour across the whole bar, the note's conclusion
+    // (rbspeccheck::noteVerdict). Within notes that pass, about a fifth of the columns are
+    // not green - scoops, vibrato peaks, consonants - which Precision shows and Median does
+    // not.
     const auto checkView = chartCheckView();
     const bool checkOn   = checkView != ChartCheckView::Off;
     // A voice only slightly off (rbspeccheck::Params::slightlySt) is a darker green, not red:
@@ -403,7 +405,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
         // Extend backward for any note that started before the lookback window but is
         // still sounding (endTime extends past the visible left edge). Vocal notes don't
         // overlap, so once a note's endTime is before visibleLeft all earlier ones are
-        // too — the walk exits in O(1) in the normal case.
+        // too - the walk exits in O(1) in the normal case.
         while (startIt != notes.begin())
         {
             auto prev = std::prev (startIt);
@@ -413,9 +415,9 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
         }
 
         // Include one extra earlier note of this part: a "+" bend note needs its
-        // predecessor as the connector's left anchor even after that predecessor has
-        // fully scrolled past the visible edge — the anchor's geometry is tracked
-        // without being drawn, so the diagonal still renders. (2026-07 code review, 1.7)
+        // predecessor as the connector's left anchor even after that predecessor has fully
+        // scrolled past the visible edge - the anchor's geometry is tracked without being
+        // drawn, so the diagonal still renders.
         for (auto extra = startIt; extra != notes.begin(); )
         {
             --extra;
@@ -436,7 +438,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
             const float x2   = phX + (float) (n.endTime   - t) * pixPerSec;
             const float cy   = pitchY ((float) n.pitch);
             const float barH = (noteH - 1.0f) * n.thickScale;
-            // "+" is a pitch-bend connector; "+$" (hidden) must bend identically —
+            // "+" is a pitch-bend connector; "+$" (hidden) must bend identically -
             // displayLyric has the suffixes pre-stripped (finalizeChart render cache).
             const bool  bend = (n.displayLyric == "+");
 
@@ -518,7 +520,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
             }
 
             // Hit highlight: fill the portions of this note that were sung within
-            // the scoring tolerance (updateNoteHits) in gold — one universal "hit"
+            // the scoring tolerance (updateNoteHits) in gold - one universal "hit"
             // colour, solid on bars; talkie columns get a translucent wash to match
             // their translucency.
             const auto hitIdx = (size_t) (it - notes.begin());
@@ -534,7 +536,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
                     // Same rule as the pitch trail: while playing, nothing is shown ahead
                     // of the playhead line. Spans run to the end of the scoring window,
                     // which in playback mode is a calibration ahead of the listener's
-                    // ears — so a note would light up gold while still approaching the
+                    // ears - so a note would light up gold while still approaching the
                     // line. Inert with a live mic (spans end at the playhead already) and
                     // lifted when stopped, so a whole reviewed pass stays visible.
                     if (lastIsPlaying) hx2 = std::min (hx2, phX);
@@ -555,7 +557,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
                 drawCheckStrip (chartChecks[hitIdx], cy + barH * 0.5f, barH, drawX1, drawX2);
 
             // Note markings: collect the label this note wants, if any. Placement and
-            // drawing happen once every part is done — see the pass below the z-order calls.
+            // drawing happen once every part is done - see the pass below the z-order calls.
             //
             // The lyric half keeps its original conditions exactly (Main only; HARM2/HARM3
             // lyrics live in the top strip). The pitch half applies to every part, since the
@@ -567,7 +569,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
                                && n.displayLyric.isNotEmpty()
                                && x1 >= (float) area.getX() && (x2 - x1) > 4.0f;
 
-            // A talkie has no meaningful pitch — it is spoken, and its bar is a full-height
+            // A talkie has no meaningful pitch - it is spoken, and its bar is a full-height
             // column rather than a lane. It keeps its lyric and gets no pitch mark.
             const bool hasPitch = wantPitchMarks && ! n.isTalkie
                                && x1 >= (float) area.getX() && (x2 - x1) > 4.0f;
@@ -594,7 +596,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
                 // A talkie's obstacle rect is deliberately empty. Its column is a 25 %
                 // translucent wash that text reads through perfectly well, and handing over
                 // the column itself would suppress every harmony label sharing that stretch
-                // of time — which is the talkie's whole width.
+                // of time - which is the talkie's whole width.
                 const rbmark::Rect barRect = n.isTalkie
                     ? rbmark::Rect { 0.0f, 0.0f, 0.0f, 0.0f }
                     : rbmark::Rect { drawX1, cy - barH * 0.5f, drawX2, cy + barH * 0.5f };
@@ -622,14 +624,10 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
 
     // ── Note markings: place, then draw ───────────────────────────────────────
     // Bars are drawn Harm3 → Harm2 → Main so the lead lands on top; labels are placed in
-    // the opposite order, because the lead's label is the one that must never yield.
-    //
-    // Deferring every label to here is the one way "Lyric only" differs from the build
-    // before note markings existed, where labels drew interleaved with their own part's
-    // bars. On a short note the label box overruns the bar (jmax(40, barW)), so the *next*
-    // Main note used to paint over the tail of it; now it does not. Labels reading over bars
-    // rather than under them is the better picture, and the harmony placement needs the
-    // deferral regardless — a label has to be able to see bars not yet drawn.
+    // the opposite order, because the lead's label is the one that must never yield. Every
+    // label is deferred to here, after all bars, so a label can see bars not yet drawn. On
+    // a short note the label box overruns the bar (jmax(40, barW)) and so reads over the
+    // next bar rather than under it.
     if (! markScratch.empty())
     {
 #if RB_PAINT_PROFILE
@@ -696,10 +694,10 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     g.restoreState();
 
 #if RB_PAINT_PROFILE
-    hwLap (msBars);   // includes label text time — subtracted at the EMA fold below
+    hwLap (msBars);   // includes label text time - subtracted at the EMA fold below
 #endif
 
-    // Range Shift boundary markers — always visible so section detection can be verified
+    // Range Shift boundary markers - always visible so section detection can be verified
     {
         for (int si = 1; si < (int) sections.size(); ++si)
         {
@@ -788,19 +786,19 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     }
 
     // Pitch trail: the sung contour of the current pass, drawn behind the
-    // arrowhead at raw (unsnapped) pitch. Samples are time-ascending — binary-search
+    // arrowhead at raw (unsnapped) pitch. Samples are time-ascending - binary-search
     // to the first visible one and walk. Octave wrapping mirrors the arrowhead (wrap
     // the rounded note into the section range, carry the fractional offset); with
     // wrapping off, out-of-range samples break the contour like gap markers do.
     if (pitchTrailOn && ! pitchTrail.empty())
     {
         // Samples are stored on the raw project timeline (see updateNoteHits) and shifted
-        // onto the chart by detOffset here — so the window bounds move the opposite way
+        // onto the chart by detOffset here - so the window bounds move the opposite way
         // from the sample times.
         //
         // While playing, the contour stops at the sample being heard: anything past it is
         // audio already analysed but not yet audible, and drawing it would run the contour
-        // ahead of the marker. When stopped, draw the lot — the pass is being reviewed and
+        // ahead of the marker. When stopped, draw the lot - the pass is being reviewed and
         // REAPER may have snapped the cursor back to the start of it, which would
         // otherwise hide the whole trail. Inert with a live mic, where the heard sample is
         // the newest one.
@@ -850,7 +848,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
             else
             {
                 // Close the run at this point, then open the other colour's run at the
-                // same point — the shared vertex is what keeps the line unbroken.
+                // same point - the shared vertex is what keeps the line unbroken.
                 (curDoubt ? trailDoubt : trail).lineTo (x, y);
                 (doubt    ? trailDoubt : trail).startNewSubPath (x, y);
                 curDoubt = doubt;
@@ -875,7 +873,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
         }
     }
 
-    // Arrowhead for live pitch — drawn at the fractional pitch (cents precision) so it
+    // Arrowhead for live pitch - drawn at the fractional pitch (cents precision) so it
     // glides through slides instead of stepping by semitone. White when in range;
     // amber when octave-wrapped out of range (the wrap moves the rounded note and
     // carries the sub-semitone offset across, like the traffic light).
@@ -895,7 +893,7 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
         {
             // Visual snap: when the drawn pitch is
             // within the scoring tolerance of an active note, lock the arrow onto that
-            // note's lane — hides natural jitter while the traffic light shows GREAT.
+            // note's lane - hides natural jitter while the traffic light shows GREAT.
             // Same windowed scan as the traffic light (notes are sorted, non-overlapping),
             // at t: the pitch shown is the one belonging there, so the notes must be too.
             // Not while the notes are hidden: it would pull the arrowhead onto a lane with no
@@ -926,15 +924,15 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
             // On the playhead line: the sample being shown is the one whose chart position
             // is there, in both modes. The exception is a negative lead (negative
             // Calibration while in playback mode), where that sample has not been analysed
-            // yet — nothing to pin to, so the marker falls back to following the newest.
+            // yet - nothing to pin to, so the marker falls back to following the newest.
             const float cx = phX + (float) std::min (0.0, detLead) * pixPerSec;
             const float cy = pitchY (drawPitch);
 
-            // Tip on the playhead line, body trailing left — matches how the game
+            // Tip on the playhead line, body trailing left - matches how the game
             // renders the sung-pitch arrow. The 6 px glow stroke below is centred on
             // the path, and its mitered corner at this sharp tip spikes to
             // halfWidth / sin(tip half-angle) = 3 / sin(atan(10/20)) ≈ 6.7 px past the
-            // geometric tip — pull the path back by that much to stay behind the line.
+            // geometric tip - pull the path back by that much to stay behind the line.
             const float tipX = cx - 6.0f;
 
             juce::Path arrow;
@@ -962,16 +960,14 @@ void RBVocalSingAudioProcessorEditor::drawHighway (juce::Graphics& g,
     // under "Every lane" as many lanes as fit (rbhighway::laneLabels). Each is centred on its
     // lane and kept inside the area, which only ever moves the outermost two.
     //
-    // Drawn over the notes, their markings, percussion and the trail - only the corner notes
-    // below come later. The left edge is always the past (the playhead sits at 30 %), so a
-    // label there covers nothing still to be sung, while a bar scrolling over it hid the one
-    // thing it is there to say (user report, 2026-12-20).
+    // Drawn over the notes, their markings, percussion and the trail - only the corner
+    // notes below come later. The left edge is always the past (the playhead sits at 30 %),
+    // so a label there covers nothing still to be sung, while a bar scrolling over it would
+    // hide what it says.
     //
-    // Each sits on a dark backing sized to its name: plain text over bright heat, or over a
-    // bar scrolling past the left edge, took effort to read (user report, 2026-12-20), and
-    // would take more with weaker sight. The text is brighter than the old 60 % white for the
-    // same reason. The backing is 11 px tall, so labels at the 12 px minimum spacing keep a
-    // 1 px gap between them.
+    // Each sits on a dark backing sized to its name, so it stays readable over bright heat
+    // or a bar scrolling past the left edge. The backing is 11 px tall, so labels at the 12
+    // px minimum spacing keep a 1 px gap between them.
     {
         constexpr float kLabelSpacing = 12.0f;   // the 10 px label box plus a gap
         const juce::Font labelAxisFont (10.0f, juce::Font::bold);
@@ -1311,38 +1307,32 @@ RBVocalSingAudioProcessorEditor::heardDetection() const
     for (int i = 2; i <= detHistoryCount; ++i)
         if (at (i).time <= target) return at (i);
 
-    // The window doesn't reach that far back — only right after playback starts, or with a
-    // large calibration and dropped hops. The oldest entry is the closest answer we have.
+    // The window does not reach that far back - only right after playback starts, or with a
+    // large calibration and dropped hops. The oldest entry is the closest answer available.
     return at (detHistoryCount);
 }
 
 // ─── Sung-pass tracking (note hits + pitch trail) ─────────────────────────────
-// Called once per frame from onFrame(). Accumulates, per chart note, the spans of
-// playback time the singer was within the scoring tolerance (talkie = presence),
-// merging contiguous frames into one span — drawHighway overlays the spans on the
-// bars, and the coverage ratio is the future phrase-scoring input. Also appends
-// the sung fractional pitch to the pass's pitch trail. Both clear together when the
-// next pass starts (hitResetPending); chart reloads remap the spans by note identity
-// (remapNoteHitSpans) and leave the trail untouched.
+// Called once per frame from onFrame(). Accumulates, per chart note, the spans of playback
+// time the singer was within the scoring tolerance (talkie = presence), merging contiguous
+// frames into one span - drawHighway overlays the spans on the bars, and the coverage ratio
+// is the future phrase-scoring input. Also appends the sung fractional pitch to the pass's
+// pitch trail. Both clear together when the next pass starts (hitResetPending); chart
+// reloads remap the spans by note identity (remapNoteHitSpans) and leave the trail
+// untouched.
 //
-// Scores at hop resolution (~11 ms, the audio thread's detection cadence) rather
-// than once per UI frame: the audio thread queues one HopSample per hop (voiced,
-// held, or silent), drained here every call. Point-sampling only the latest atomic
-// made hop-level detections invisible whenever they were superseded before the next
-// UI frame read them, which could hide notes shorter than one frame entirely (the
-// short-note hit-tracking investigation, bug #3).
+// Scores at hop resolution (~11 ms, the audio thread's detection cadence) rather than once
+// per UI frame: the audio thread queues one HopSample per hop (voiced, held, or silent),
+// drained here every call, so a detection superseded before the next frame still counts and
+// a note shorter than one frame can still score.
 //
-// Every drained hop is used, on its own timestamp: each hop's pitch holds from its
-// time until the next hop's (liveScoring carries the open interval across frames). The
-// frame clock decides only *whether* to score (playing, no discontinuity), never
-// *which* hops count. It used to clip scoring to the frame's [t0, t] and skip any hop
-// dated at or before t0 as "already accounted for" - but no hop is ever seen twice,
-// and hops are routinely dated before t0: each is filed at its window centre, ~16 ms
-// before the block it was computed in, while t comes from that block's start. Measured
-// in REAPER (2026-11-10, 128-sample blocks): 68% of hops skipped at 48 fps and 98%
-// uncapped, so the trail and Save take saw a third of the detections at best and the
-// hit spans fell back to roughly one sample per frame. The cost of the change is that
-// the gold now ends at the newest hop rather than at t, ~16-30 ms behind the playhead.
+// Every drained hop is used, on its own timestamp: each hop's pitch holds from its time
+// until the next hop's (liveScoring carries the open interval across frames). The frame
+// clock decides only *whether* to score (playing, no discontinuity), never *which* hops
+// count. No hop is seen twice, and hops are routinely dated before the previous frame's
+// time: each is filed at its window centre, ~16 ms before the block it was computed in,
+// while t comes from that block's start. The gold therefore ends at the newest hop, ~16-30
+// ms behind the playhead.
 
 void RBVocalSingAudioProcessorEditor::updateNoteHits()
 {
@@ -1354,14 +1344,14 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
     const int hopN = audioProcessor.drainHopSamples (hopBuf, RBVocalSingAudioProcessor::kHopQueueCapacity);
     hopScratch.insert (hopScratch.end(), hopBuf, hopBuf + hopN);
 
-    // Feed the marker history here too — so it keeps rolling while the transport is
+    // Feed the marker history here too - so it keeps rolling while the transport is
     // stopped and while the Pitch Trail setting is off. Raw times, like the trail;
     // heardDetection() applies the lead when it looks a sample up.
     //
     // The one exception is the stem readout: while it is active it writes detHistory from
     // the cursor position instead, and the two sources would otherwise fight at ~94 Hz
     // (input monitoring keeps delivering mic hops even with the transport stopped). The
-    // hop queue is still drained above, so nothing overflows — only the history write is
+    // hop queue is still drained above, so nothing overflows - only the history write is
     // skipped, and it resumes the moment playback starts or the mode goes off.
     if (! stemReadoutActive())
     {
@@ -1377,23 +1367,21 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
     syncHitsToChart();
 
     // Hop timestamps arrive from the audio thread as raw project time. Everything in this
-    // function — t, t0, hopT — is the *detection* timeline (detectionOffsetSec), which
+    // function - t, t0, hopT - is the *detection* timeline (detectionOffsetSec), which
     // equals paint's drawing timeline only with a live mic: a singer's voice arrives late
     // by the round trip the calibration measures and must be shifted back onto the chart,
     // while playback audio is already in position. The trail is stored raw and shifted at
-    // draw instead, which keeps the take export on true project time and lets a
-    // calibration change re-align an already-captured trail. (Found 2026-08-03: before
-    // the split the trail was drawn latencyOffsetMs right of the playhead, and every
-    // sub-interval below fell outside [t0, t] whenever calibration was non-zero.)
+    // draw instead, which keeps the take export on true project time and lets a calibration
+    // change re-align an already-captured trail.
     const double calibSec = detectionOffsetSec();
 
     const double t  = cachedPlayTime - calibSec;
     const double t0 = lastHitTrackTime;
     lastHitTrackTime = t;
 
-    // Only a small forward step counts as sung time. A discontinuity — the first
+    // Only a small forward step counts as sung time. A discontinuity - the first
     // frame, or a jump in either direction (user seek, REAPER's snap-back to the edit
-    // cursor on stop, loop wrap) — arms a deferred reset instead of clearing at once,
+    // cursor on stop, loop wrap) - arms a deferred reset instead of clearing at once,
     // so the gold stays reviewable while stopped and clears when the next pass starts.
     if (t0 < 0.0 || t < t0 || t - t0 > 0.5)
     {
@@ -1409,7 +1397,7 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
     if (t == t0 && ! audioProcessor.reaperApi.isLoaded())
         return;
 
-    // While stopped, the tracked time follows the edit cursor — a small forward
+    // While stopped, the tracked time follows the edit cursor - a small forward
     // nudge (clicking/dragging in REAPER's arrange view) must neither count as sung
     // time nor fire a pending reset. Only the REAPER path has a play-state signal;
     // the file fallback keeps the pure time heuristic (its host playhead only
@@ -1432,7 +1420,7 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
     }
 
     // Degenerate-session guard (~19 min of continuous singing at one sample per hop,
-    // ~86-94/s) — drop the older half rather than growing without bound.
+    // ~86-94/s) - drop the older half rather than growing without bound.
     if (pitchTrail.size() > 100000)
         pitchTrail.erase (pitchTrail.begin(),
                           pitchTrail.begin() + (std::ptrdiff_t) (pitchTrail.size() / 2));
@@ -1442,7 +1430,7 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
         // Trail capture (skipped when the Pitch Trail setting is off): one sample per
         // hop. A held MIDI estimate after the RMS gate has closed is a live-display
         // convenience, not evidence for a saved take, so it adds a gap marker instead.
-        // Stored at the raw hop time — drawHighway applies the calibration, and the take
+        // Stored at the raw hop time - drawHighway applies the calibration, and the take
         // export wants true project time so its MIDI lines up with the audio waveform.
         // Its ordering check only guards the start of a project, where several hops are
         // clamped to time 0 and the take segmenter needs strictly ascending samples.
@@ -1458,15 +1446,15 @@ void RBVocalSingAudioProcessorEditor::updateNoteHits()
         scoreHop (liveScoring, hop.time - calibSec, hop.midiFloat, hop.voiced);
     }
 
-    // Decided kResolveLagSec late, because a hop can reach us well after the frame whose
-    // time it falls in, and a tap at the end of a window must still be able to land.
+    // Decided kResolveLagSec late, because a hop can reach the editor well after the frame
+    // whose time it falls in, and a tap at the end of a window must still be able to land.
     resolvePercussion (t - rbperc::kResolveLagSec);
 }
 
 void RBVocalSingAudioProcessorEditor::syncHitsToChart()
 {
-    // A chart reload is not a time discontinuity and must not wipe the review state
-    // — remap the spans onto the reloaded note list by identity instead (only
+    // A chart reload is not a time discontinuity and must not wipe the review state -
+    // remap the spans onto the reloaded note list by identity instead (only
     // actually-changed notes lose their gold; the trail references no notes at all).
     if (audioProcessor.getChartVersion() == noteHitVersion)
         return;
@@ -1510,7 +1498,7 @@ void RBVocalSingAudioProcessorEditor::scoreHop (HopScoring& st, double hopT, flo
     st.lastVoiced = voiced;
 }
 
-// Scores one [segStart, segEnd) hop-to-hop interval — same windowed scan as the traffic
+// Scores one [segStart, segEnd) hop-to-hop interval - same windowed scan as the traffic
 // light, but per interval instead of per frame.
 void RBVocalSingAudioProcessorEditor::scoreInterval (double segStart, double segEnd,
                                                      bool segVoiced, float segMidiF)
@@ -1630,7 +1618,7 @@ void RBVocalSingAudioProcessorEditor::scoreSweep()
         resolvePercussion (st.lastT);
 }
 
-// Re-aligns percHits to a freshly reloaded chart, matching on start time — a percussion
+// Re-aligns percHits to a freshly reloaded chart, matching on start time - a percussion
 // note has no pitch or part to compare, and its length is not meaningful. Parks across a
 // transient empty read the same way remapNoteHitSpans does; "empty" means the whole chart,
 // since a chart with no percussion at all is the common case and not a failed read.
@@ -1658,7 +1646,7 @@ void RBVocalSingAudioProcessorEditor::remapPercHits()
 }
 
 // Collects the gaps the slide connectors span. The predecessor is the previous same-part
-// note in sorted order — the same note drawHighway anchors the diagonal on, so what is
+// note in sorted order - the same note drawHighway anchors the diagonal on, so what is
 // scored is exactly what is drawn. Skipped: a connector with no width (the notes butt or
 // overlap, so nothing is drawn) and any involving a talkie (no pitch to slide from or to).
 void RBVocalSingAudioProcessorEditor::rebuildSlides()
@@ -1692,7 +1680,7 @@ void RBVocalSingAudioProcessorEditor::rebuildSlides()
 // (noteHitKeys) and the reloaded chartNotes are sorted by startTime, so a two-pointer
 // walk matches each new note to its old self on (startTime, endTime, part); the gold
 // carries over only when the pitch is also unchanged (the spans measured tolerance
-// against the old pitch). Unmatched notes — timing edits, insertions, deletions —
+// against the old pitch). Unmatched notes - timing edits, insertions, deletions -
 // start with no spans, and everything else survives the reload untouched.
 
 void RBVocalSingAudioProcessorEditor::remapNoteHitSpans()
@@ -1806,9 +1794,8 @@ void RBVocalSingAudioProcessorEditor::drawStats (juce::Graphics& g,
     const int   note  = midiF >= 0.0f ? juce::jlimit (0, 127, juce::roundToInt (midiF)) : -1;
     const float hz    = midiF >= 0.0f ? 440.0f * std::pow (2.0f, (midiF - 69.0f) / 12.0f) : 0.0f;
 
-    // Content is capped at kWindowW so it doesn't stretch with the window. The band is
-    // painted output only — the toggles and buttons that used to sit in a reserved row
-    // above this one live in controls row 2 now.
+    // Content is capped at kWindowW so it does not stretch with the window. The band is
+    // painted output only.
     const int contentW = std::min (area.getWidth(), kWindowW);
     auto row = area.withWidth (contentW).reduced (8, 6);
 
@@ -1859,10 +1846,10 @@ void RBVocalSingAudioProcessorEditor::drawStats (juce::Graphics& g,
     bool  activeRegular = false;
     float bestDiffCents = -1.0f;
 
-    // Window the scan like drawNotesForPart instead of walking from the first note of
-    // the song every frame (2026-07 paint phase, c3): jump to the earliest note
-    // within kNoteLookback, then extend backwards while the previous note is still
-    // sounding — same non-overlap assumption drawNotesForPart documents.
+    // Window the scan like drawNotesForPart instead of walking from the first note of the
+    // song every frame: jump to the earliest note within kNoteLookback, then extend
+    // backwards while the previous note is still sounding - the same non-overlap assumption
+    // drawNotesForPart documents.
     const auto& chartNotes = audioProcessor.getChartNotes();
     auto scanIt = std::lower_bound (chartNotes.begin(), chartNotes.end(), t - kNoteLookback,
         [] (const NoteInfo& n, double v) { return n.startTime < v; });
@@ -1900,7 +1887,7 @@ void RBVocalSingAudioProcessorEditor::drawStats (juce::Graphics& g,
 
     if (activeTalkie && !activeRegular)
     {
-        // Talkie only: presence detection — any audible sound is a hit
+        // Talkie only: presence detection - any audible sound is a hit
         if (audioProcessor.audioAboveGate.load (std::memory_order_relaxed))
             { lightColour = juce::Colours::limegreen; lightLabel = "GREAT";  }
         else
@@ -1925,7 +1912,7 @@ void RBVocalSingAudioProcessorEditor::drawStats (juce::Graphics& g,
     }
     else
     {
-        // Percussion drives the light only when nothing sung is active — a sung note is
+        // Percussion drives the light only when nothing sung is active - a sung note is
         // scored continuously and the singer is singing it. Only the two extremes exist for
         // a tap, so it reuses the vocal labels: GREAT or MISS, and "---" while a window is
         // still open. Latched results rather than live presence (unlike a talkie), because a
@@ -1956,11 +1943,10 @@ void RBVocalSingAudioProcessorEditor::drawStats (juce::Graphics& g,
     // Reads the *heard* sample, like everything else on this row, so it describes the
     // audio at the playhead rather than the newest hop analysed.
     //
-    // The column is taken only when the guard is on: switching the guard off restores the
-    // pre-feature layout exactly, while leaving it on keeps the note name still as the
-    // chip comes and goes. The number is the point — the rival strength is what tells the
-    // user whether the thresholds suit their material, and a bare flag would hide the
-    // near-misses that decide it.
+    // The column is taken only when the guard is on, so with it off the row has no chip
+    // column, and with it on the note name stays still as the chip comes and goes. The
+    // number is shown because the rival strength tells the user whether the thresholds suit
+    // their material; a bare flag would hide the near-misses that decide it.
     //
     // Two states, because a rival alone is common and mostly benign (glides and
     // strong-2nd-harmonic vowels raise one): "OCT? nn" in red is the confirmed decision,
@@ -1970,7 +1956,7 @@ void RBVocalSingAudioProcessorEditor::drawStats (juce::Graphics& g,
     {
         auto octCol = row.removeFromRight (74);
 
-        // The reading is latched in onFrame() and held for kOctChipHoldSec — see the
+        // The reading is latched in onFrame() and held for kOctChipHoldSec - see the
         // comment there. It outranks the "--" branch below, so a brief unvoiced hop mid-
         // phrase cannot blank a number that is still current enough to read.
         if (octChipVisible)
@@ -2033,22 +2019,21 @@ void RBVocalSingAudioProcessorEditor::drawStatusBar (juce::Graphics& g,
     // Frames actually drawn per second, or "--" when nothing is asking for any: on a parked
     // transport the idle gate means no frames are wanted, so a number there would describe
     // nothing, and leaving the last busy second's figure up reads as a fault that isn't
-    // there. One number is what a user needs — how badly is it lagging.
+    // there. One number is what a user needs - how badly is it lagging.
     const auto text = area.reduced (8, 0);
     juce::String fpsStr = fpsIdle ? juce::String ("--")
                                   : juce::String (juce::roundToInt (displayFps));
 
 #if RB_PAINT_PROFILE
-    // Profile builds get the whole accounting: drawn/wanted/ticks. That triple is the
-    // diagnosis for a stalling picture — 3/19/58 means we ran 58 times, asked for 19 frames
-    // and got 3, so Windows is withholding WM_PAINT; 4/4/4 means REAPER stopped dispatching
-    // to us and there was never a frame to withhold; 50/50/60 means our own throttle is
-    // rejecting frames. Shown unconditionally rather than only when they disagree, because
-    // reading a healthy 60/60/60 is how you confirm the measurement itself is sound.
-    // Behind RB_PAINT_PROFILE and not a Debug guard on purpose: Debug's rasterizer is ~9x
-    // slower per pixel (Performance lessons), so frame timing has to be measured in Release.
-    // The fourth figure is how often the playback position moved (0 while stopped): when it
-    // sits below "wanted", the audio buffer is what caps the picture, e.g. 12/12/43/12.
+    // Profile builds get the whole accounting: drawn/wanted/ticks. The triple diagnoses a
+    // stalling picture: 3/19/58 is 58 ticks, 19 frames requested and 3 drawn, so Windows is
+    // withholding WM_PAINT; 4/4/4 means REAPER stopped dispatching to the editor and there
+    // was never a frame to withhold; 50/50/60 means the plugin's own throttle is rejecting
+    // frames. Shown unconditionally, since a healthy 60/60/60 confirms the measurement
+    // itself is sound. Behind RB_PAINT_PROFILE rather than a Debug guard: Debug's
+    // rasterizer is ~9x slower per pixel, so frame timing has to be measured in Release.
+    // The fourth figure is how often the playback position moved (0 while stopped): below
+    // "wanted", the audio buffer is what caps the picture, e.g. 12/12/43/12.
     if (! fpsIdle)
         fpsStr = juce::String (juce::roundToInt (displayFps))
                + "/" + juce::String (juce::roundToInt (requestedFps))
@@ -2107,7 +2092,7 @@ void RBVocalSingAudioProcessorEditor::drawStatusBar (juce::Graphics& g,
 #if RB_PAINT_PROFILE
     // Per-section paint EMAs (see paint()), the drawHighway sub-split (bg/bar/txt/ov,
     // see drawHighway), and the window size, so each grid reading self-documents its
-    // geometry ('S' cycles presets). May clip at small widths — diagnostics only.
+    // geometry ('S' cycles presets). May clip at small widths - diagnostics only.
     status << "   |   hw:"  << juce::String (profHighwayMs, 2)
            << " [bg:"       << juce::String (profHwBgMs, 2)
            << " bar:"       << juce::String (profHwBarsMs, 2)
@@ -2142,7 +2127,7 @@ void RBVocalSingAudioProcessorEditor::drawMessageBar (juce::Graphics& g,
     if (juce::Time::getMillisecondCounterHiRes() * 0.001 < flashUntil)
     {
         // Transient action feedback (take export). Outranks even the frame-skip
-        // warning for its ~4 s — the result of an explicit click must not be hidden,
+        // warning for its ~4 s - the result of an explicit click must not be hidden,
         // and chartStatus alone would be overwritten by the post-export chart reload.
         g.setColour (juce::Colour (0xffffb030));
         g.drawText (flashMessage, text, juce::Justification::centredLeft, true);
@@ -2150,11 +2135,10 @@ void RBVocalSingAudioProcessorEditor::drawMessageBar (juce::Graphics& g,
     else if (frameWarnActive)
     {
         // Two faults, two remedies. "Paint too slow" is about what this plugin can manage,
-        // so it quotes the achievable rate and the things that reduce our own cost.
-        // "Starved" is about frames going missing between asking and drawing, so it quotes
-        // the shortfall - and its advice is renderer-aware, because telling someone already
-        // on the GPU renderer to switch to the GPU renderer is nonsense, which is exactly
-        // what shipped for a day (2026-08-29).
+        // so it quotes the achievable rate and the settings that reduce the plugin's own
+        // cost. "Starved" is about frames going missing between requesting and drawing, so
+        // it quotes the shortfall, and its advice depends on the renderer: switching to
+        // OpenGL is no advice for someone already on it.
         //
         // Every figure comes from the latched warn* copies, not the live rates. The warning
         // is held for kFrameWarnHoldSec after the fault clears so it can actually be read,

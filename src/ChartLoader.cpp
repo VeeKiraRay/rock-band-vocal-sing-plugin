@@ -1,11 +1,11 @@
 #define NOMINMAX
 #include "PluginProcessor.h"
 #include "LyricText.h"   // stripNotationSuffixes (shared with the editor)
-#include "HighwayRange.h" // kVocalLow/kVocalHigh — one definition of the singable band
+#include "HighwayRange.h" // kVocalLow/kVocalHigh - one definition of the singable band
 #include <cmath>
 #include <algorithm>
 
-// Chart loading and parsing — both the REAPER-API path (readChartFromReaper) and the
+// Chart loading and parsing - both the REAPER-API path (readChartFromReaper) and the
 // .mid-file fallback (loadMidiFile), plus the per-note parser and the file-local
 // helpers they share (MIDI text decoding, pitch-section building, harmony post-passes).
 // All members of RBVocalSingAudioProcessor, called on the message thread only.
@@ -13,8 +13,8 @@
 // ─── MIDI text decoding ───────────────────────────────────────────────────────
 // MIDI text meta events (type 5 = lyric) carry bytes whose encoding is
 // unspecified.  Reaper's API returns UTF-8.  Raw .mid files commonly use
-// Latin-1.  We validate first: if the bytes are well-formed UTF-8 use them
-// directly; otherwise re-encode each byte as Latin-1 → UTF-8.
+// Latin-1.  The bytes are validated first: well-formed UTF-8 is used directly;
+// otherwise each byte is re-encoded as Latin-1 → UTF-8.
 
 static juce::String decodeMidiText (const char* bytes, int len)
 {
@@ -190,7 +190,7 @@ static void dedupHarmonyLyrics (std::vector<NoteInfo>& notes)
     }
 }
 
-// ─── Shared loader bookends (2026-07 code review, 3.2) ───────────────────────
+// ─── Shared loader bookends ───────────────────────────────────────────────────
 
 // Resets all chart state to defaults. Both loaders call this first so a failed load
 // never leaves the previous chart half-visible.
@@ -212,7 +212,7 @@ void RBVocalSingAudioProcessor::clearChart()
     ++chartVersion;  // even a failed load (clear with no finalize) must invalidate editor caches
 }
 
-// The identical tail of both loaders — everything between parsing and the status
+// The identical tail of both loaders - everything between parsing and the status
 // string. Assumes clearChart() ran first and the caller has already written any
 // explicit [end]-event time into songEndTime (the fallback here only fires when it
 // is still unset).
@@ -228,7 +228,7 @@ void RBVocalSingAudioProcessor::finalizeChart (std::vector<NoteInfo>&&          
     // Collected straight into the member by the parsers, in item order rather than time
     // order (a track can hold several MIDI items). prepare() sorts, folds duplicates and
     // assigns the hit windows; the overlap flag then checks those windows against every
-    // sung note of every loaded part — HARM2/HARM3 singing over HARM1 percussion is the
+    // sung note of every loaded part - HARM2/HARM3 singing over HARM1 percussion is the
     // case reported to misbehave in game.
     rbperc::prepare (chartPercussion);
     if (! chartPercussion.empty())
@@ -246,11 +246,10 @@ void RBVocalSingAudioProcessor::finalizeChart (std::vector<NoteInfo>&&          
         dedupHarmonyLyrics (chartNotes);
     }
 
-    // Content-derived render cache (2026-07 paint phase, c1/c2): precompute what
-    // paint() used to re-derive per frame per visible note. Runs after the harmony
-    // passes (they never mutate lyric text). effectiveEnd replicates the editor's old
-    // per-frame scan exactly: same-part raw-"+" notes chain the end time forward, any
-    // other same-part lyric — including a hidden "+$" — breaks the chain.
+    // Content-derived render cache: precomputes what paint() would otherwise re-derive
+    // per frame per visible note. Runs after the harmony passes (they never mutate
+    // lyric text). effectiveEnd: same-part raw-"+" notes chain the end time forward;
+    // any other same-part lyric - including a hidden "+$" - breaks the chain.
     for (size_t i = 0; i < chartNotes.size(); ++i)
     {
         auto& n = chartNotes[i];
@@ -266,9 +265,9 @@ void RBVocalSingAudioProcessor::finalizeChart (std::vector<NoteInfo>&&          
         }
     }
 
-    // Octave-wrap candidate pool (2026-07 paint phase, c4): chart pitches grouped
-    // by pitch class, sorted + deduped once — replaces wrapPitchIntoRange's per-call
-    // full-note scan. Chart pitches are 1..95, so plain % 12 is safe.
+    // Octave-wrap candidate pool: chart pitches grouped by pitch class, sorted +
+    // deduped once, so wrapPitchIntoRange needs no per-call note scan. Chart pitches
+    // are 1..95, so plain % 12 is safe.
     for (const auto& n : chartNotes)
         pitchClassCandidates[(size_t) (n.pitch % 12)].push_back (n.pitch);
     for (auto& v : pitchClassCandidates)
@@ -281,7 +280,7 @@ void RBVocalSingAudioProcessor::finalizeChart (std::vector<NoteInfo>&&          
 
     if (minP <= maxP)
     {
-        // Octave-wrap scoring range only — the highway draws the section min/max through
+        // Octave-wrap scoring range only - the highway draws the section min/max through
         // rbhighway::visibleRange instead. Clamped into the same vocal band so a stray
         // out-of-range note cannot widen the wrap target either; the clamp only ever
         // narrows, so a well-formed chart is unaffected. The minimum-span rule is
@@ -299,9 +298,9 @@ void RBVocalSingAudioProcessor::finalizeChart (std::vector<NoteInfo>&&          
     buildPitchSections    (chartNotes, std::move (shiftMarkers), chartPitchSections);
     buildPhraseSeparators (chartPhrases, chartPhraseSeparators);
 
-    // Fallback: the latest note end. chartNotes is sorted by START time, so back()
-    // is not necessarily the last-ending note (a long sustain can outlast a short
-    // final stab) — take the max end explicitly. (2026-07 code review, 1.4)
+    // Fallback: the latest note end. chartNotes is sorted by START time, so back() is
+    // not necessarily the last-ending note (a long sustain can outlast a short final
+    // stab) - take the max end explicitly.
     if (songEndTime <= 0.0 && !chartNotes.empty())
         songEndTime = std::max_element (chartNotes.begin(), chartNotes.end(),
                           [] (const NoteInfo& a, const NoteInfo& b) { return a.endTime < b.endTime; })
@@ -485,7 +484,7 @@ void RBVocalSingAudioProcessor::parseChartNotes (void* take,
     // but the RBN/Magma convention writes PART VOCALS lyrics as type 1 "text" events, and
     // real exports use type 1 exclusively. Accepting only type 5 loaded every note with no
     // lyrics at all on imported charts. Bracketed text on those same types is animation and
-    // marker data, never a lyric — see isBracketedMarkerText.
+    // marker data, never a lyric - see isBracketedMarkerText.
     struct Lyric { double time; juce::String text; };
     std::vector<Lyric> lyrics;
 
@@ -535,7 +534,7 @@ void RBVocalSingAudioProcessor::parseChartNotes (void* take,
         if (pitch == kPhraseMarkerPitch)
         {
             // Each part keeps its own phrase grid (bottom strip uses HARM1's,
-            // top strip uses HARM2's). outPhrases is null for parts we don't track.
+            // top strip uses HARM2's). outPhrases is null for parts whose phrases are not kept.
             if (outPhrases != nullptr)
                 outPhrases->push_back ({ startSec, endSec });
             continue;
@@ -675,7 +674,7 @@ void RBVocalSingAudioProcessor::loadMidiFile (const juce::File& file)
         juce::MidiMessageSequence track (*midi.getTrack (trackIdx));
         track.updateMatchedPairs();
 
-        // Type 1 and type 5 both carry lyrics, minus bracketed marker text — kept in sync
+        // Type 1 and type 5 both carry lyrics, minus bracketed marker text - kept in sync
         // with the REAPER path in parseChartNotes(); see the comment there for why.
         struct Lyric { double time; juce::String text; };
         std::vector<Lyric> lyrics;
@@ -745,7 +744,7 @@ void RBVocalSingAudioProcessor::loadMidiFile (const juce::File& file)
         }
     };
 
-    // Percussion from the lead only — same rule as the REAPER path above.
+    // Percussion from the lead only - same rule as the REAPER path above.
     parseSeq (mainIdx, VocalPart::Main, true, &chartPhrases, &chartOverdrives, &chartPercussion);
     if (harmonies)
     {

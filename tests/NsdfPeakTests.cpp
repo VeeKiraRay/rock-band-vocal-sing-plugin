@@ -9,7 +9,7 @@
 #include <iterator>
 
 // Direct unit tests for the MPM peak picker. The point of extracting it (see NsdfPeak.h)
-// is that these run on NSDF tables built here — either by hand, to hit a specific branch
+// is that these run on NSDF tables built here - either by hand, to hit a specific branch
 // deterministically, or from a synthetic waveform, to exercise realistic curve shapes.
 // Neither was reachable while the picker lived inside detectPitchMPM.
 
@@ -21,7 +21,7 @@ constexpr double kDetectRate = 24000.0;   // the internal rate at 48/96/192 kHz 
 constexpr int    kLagBufCap  = 640;       // RBVocalSingAudioProcessor::kMaxLagBuf
 
 // Reference NSDF: 2·acf(τ) / m(τ) over a window, computed directly. Deliberately the
-// naive O(N × maxLag) form — this is the definition the FFT route in detectPitchMPM is
+// naive O(N × maxLag) form - this is the definition the FFT route in detectPitchMPM is
 // an optimisation of, so it is the right thing to test the picker against.
 std::vector<float> nsdfOf (const std::vector<float>& x, int maxLag)
 {
@@ -45,7 +45,7 @@ std::vector<float> nsdfOf (const std::vector<float>& x, int maxLag)
 // Band-limited sawtooth at an arbitrary analysis rate: harmonics 1..H at 1/k amplitude,
 // stopping at Nyquist. Generating directly at the target rate models a correct
 // anti-aliased resample, which is what the rate sweep below needs to compare fairly.
-// Closer to a voice (and to ReaSynth) than a bare sine, which matters — a pure sine has
+// Closer to a voice (and to ReaSynth) than a bare sine, which matters - a pure sine has
 // an unusually wide zero-lag lobe and flatters the picker's low end.
 std::vector<float> sawtoothAt (double freqHz, double rate, int numSamples, int harmonics = 12)
 {
@@ -95,7 +95,7 @@ void addNoise (std::vector<float>& x, double snrDb, uint32_t seed)
 
 // One case: synthesise at `rate` for a fixed *duration* (so window length in seconds is
 // held constant and only the rate varies), then run the production picker over the
-// production band. lagBufCapacity is deliberately generous — this measures the algorithm,
+// production band. lagBufCapacity is deliberately generous - this measures the algorithm,
 // not kMaxLagBuf.
 float detectAtRate (double freqHz, double rate, double windowSec, double snrDb, uint32_t seed)
 {
@@ -158,7 +158,7 @@ TEST_CASE ("nsdf: the scanned band brackets the RB vocal range with headroom", "
 TEST_CASE ("nsdf: maxLag has buffer headroom at every supported rate", "[nsdf]")
 {
     // decimFactor holds detectRate in ~22.05-25.2 kHz, except a host rate just under
-    // 36 kHz which decimates by 1 — the worst case kMaxLagBuf is sized against. The
+    // 36 kHz which decimates by 1 - the worst case kMaxLagBuf is sized against. The
     // invariant is that the cap never actually binds, so the scanned band is the full
     // configured one at every rate rather than being silently narrowed.
     for (double rate : { 22050.0, 24000.0, 25200.0, 35999.0 })
@@ -172,7 +172,7 @@ TEST_CASE ("nsdf: maxLag has buffer headroom at every supported rate", "[nsdf]")
 
 TEST_CASE ("nsdf: the buffer cap clamps maxLag when it would overflow", "[nsdf]")
 {
-    // The clamp itself still has to work — a future rate or bound change could make it
+    // The clamp itself still has to work - a future rate or bound change could make it
     // load-bearing (widening the low end to 60 Hz would, see PITCH_DETECTION_FINDINGS).
     REQUIRE (rbpitch::lagBounds (24000.0, 100).maxLag == 99);
 }
@@ -193,7 +193,7 @@ TEST_CASE ("nsdf: a peak on minLag is rejected", "[nsdf]")
 
 TEST_CASE ("nsdf: a peak on maxLag is rejected", "[nsdf]")
 {
-    // Positive run rising all the way to the top of the range and never closing —
+    // Positive run rising all the way to the top of the range and never closing -
     // the "ran out of room at the bottom of the pitch range" case.
     std::vector<float> t (201, -0.5f);
     for (int tau = 180; tau <= 200; ++tau)
@@ -239,7 +239,7 @@ TEST_CASE ("nsdf: parabolic interpolation refines an asymmetric peak", "[nsdf]")
 
 TEST_CASE ("nsdf: no key maximum yields no detection", "[nsdf]")
 {
-    // Everything negative — no positive run to select at all.
+    // Everything negative - no positive run to select at all.
     std::vector<float> t (201, -0.2f);
 
     const auto r = rbpitch::findNsdfPeak (t.data(), { 16, 200 });
@@ -258,7 +258,7 @@ TEST_CASE ("nsdf: a degenerate lag range fails closed", "[nsdf]")
 //
 // Every table here uses the production key threshold, so the pick the walk makes is the
 // pick it would make on real audio. The shared shape is a peak at 100 that clears the
-// threshold and one at 50 that does not — i.e. the picker reporting an octave too low,
+// threshold and one at 50 that does not - i.e. the picker reporting an octave too low,
 // which is exactly the failure the rival search exists to detect.
 
 namespace
@@ -290,7 +290,7 @@ TEST_CASE ("nsdf: a strong peak near half the chosen lag is reported as an octav
     const auto t = tableWithRival (0.86f);
     const auto r = rbpitch::findNsdfPeak (t.data(), kGuardOn);
 
-    // The walk still picks the low octave — this is the live defect, not a hypothetical.
+    // The walk still picks the low octave - this is the live defect, not a hypothetical.
     REQUIRE (r.tau == Catch::Approx (100.0).epsilon (0.01));
 
     // ...and the rival points back at the true period, interpolated like the main peak so
@@ -301,7 +301,7 @@ TEST_CASE ("nsdf: a strong peak near half the chosen lag is reported as an octav
 
 TEST_CASE ("nsdf: a clean peak reports no octave rival", "[nsdf]")
 {
-    // Nothing near tau/2 — the trough a correct pick sits above. No false alarm.
+    // Nothing near tau/2 - the trough a correct pick sits above. No false alarm.
     const auto t = tableWithRival (0.0f);
     const auto r = rbpitch::findNsdfPeak (t.data(), kGuardOn);
 
@@ -324,7 +324,7 @@ TEST_CASE ("nsdf: a weak rival reports its ratio but withholds the lag", "[nsdf]
 
 TEST_CASE ("nsdf: the octave rival search is off by default", "[nsdf]")
 {
-    // octaveRivalRatio defaults to 0, which skips the scan entirely — the guard costs
+    // octaveRivalRatio defaults to 0, which skips the scan entirely - the guard costs
     // nothing and reports nothing for users who never switch it on.
     const auto t = tableWithRival (0.86f);
     const auto r = rbpitch::findNsdfPeak (t.data(), { 16, 200 });
@@ -388,7 +388,7 @@ TEST_CASE ("nsdf: the octave rival is found on a real octave-down waveform", "[n
     // The attenuation is chosen, not arbitrary. NSDF normalises by the energy of both
     // halves, so alternating by a factor a lands nsdf(T) near 2a / (1 + a^2): 0.7 gives
     // ~0.94, which still clears the 0.93 key threshold and detects correctly. 0.6 gives
-    // ~0.88 — under the threshold (so the walk skips it) but over the rival ratio (so the
+    // ~0.88 - under the threshold (so the walk skips it) but over the rival ratio (so the
     // guard can see it). That window, roughly 0.85 to 0.93, IS the set of octave errors
     // this evidence can catch, and the test sits inside it deliberately.
     const double freq   = midiToHz (60);
@@ -429,12 +429,10 @@ TEST_CASE ("nsdf: mid-range vocal pitches detect accurately", "[nsdf]")
     }
 }
 
-// The RB vocal range is MIDI 36-84. Before the range fix the detector covered only
-// 40-82 (confirmed in REAPER 2026-08-03): MIDI 36-39 and 83-84 produced no detection at
-// all, because minLag was doubling as an implicit zero-lag-lobe skip. Sweeping every
-// semitone rather than spot-checking the edges is deliberate — widening the bounds moves
-// the scan closer to the zero-lag lobe, so a regression would surface in the middle of
-// the range, not at the ends that prompted the fix.
+// The RB vocal range is MIDI 36-84, and every semitone of it must detect. Sweeping every
+// semitone rather than spot-checking the edges is deliberate: widening the bounds moves the
+// scan closer to the zero-lag lobe, so a failure would surface in the middle of the range,
+// not at the ends.
 
 TEST_CASE ("nsdf: every semitone of the RB vocal range is detectable", "[nsdf]")
 {
@@ -448,7 +446,7 @@ TEST_CASE ("nsdf: every semitone of the RB vocal range is detectable", "[nsdf]")
 
 TEST_CASE ("nsdf: notes below the scanned band report nothing", "[nsdf]")
 {
-    // A signal of period T repeats at 2T, 3T... — never at T/2 — so there is no in-band
+    // A signal of period T repeats at 2T, 3T... - never at T/2 - so there is no in-band
     // sub-multiple for a too-low note to fold onto. No detection is the only outcome.
     for (int midi : { 24, 30 })
     {
@@ -478,20 +476,12 @@ TEST_CASE ("nsdf: notes above the scanned band fold to an exact sub-period", "[n
     }
 }
 
-// ─── Analysis-rate sweep (hidden — run with: RBVocalSingTests.exe "[sweep]") ───
+// ─── Analysis-rate sweep (hidden - run with: RBVocalSingTests.exe "[sweep]") ───
 //
-// Re-measures finding 1 of the 2026-08 detection-range work against MPM/NSDF. That finding
-// ("16 kHz is measurably lossy; 24 kHz is the lowest lossless rate") was measured on
-// YIN/CMND in Lua, and its own caveats flag the rate floor as the result most needing
-// re-measurement here — MPM picks an integer lag and interpolates a different curve.
-//
-// Method mirrors the original: band-limited sawtooths generated directly at each analysis
-// rate (modelling a correct anti-aliased resample), across noise levels and seeds. Two
-// deviations, both deliberate: the range is MIDI 36-84 (the actual RB vocal range, wider
-// than the 40-83 swept in Lua), and the window is a fixed 48 ms rather than a fixed
-// sample count, so rate is the only variable.
-//
-// Decides whether step 3 (the 24 kHz decimator move) is worth doing at all.
+// Measures detection accuracy against the analysis rate, the evidence behind the ~24 kHz
+// internal rate: band-limited sawtooths generated directly at each analysis rate (modelling
+// a correct anti-aliased resample), across noise levels and seeds, over MIDI 36-84. The
+// window is a fixed 48 ms rather than a fixed sample count, so rate is the only variable.
 
 TEST_CASE ("nsdf: analysis-rate sweep across the RB vocal range", "[.sweep]")
 {
@@ -550,7 +540,7 @@ TEST_CASE ("nsdf: analysis-rate sweep across the RB vocal range", "[.sweep]")
 
 // Window-duration sweep at the current and proposed rates. SHORT_NOTE_HIT_TRACKING §1
 // wants a shorter window to resolve short notes; finding 7 says length barely matters
-// once the buffer geometry is right. Both were measured on clean or near-clean signals —
+// once the buffer geometry is right. Both were measured on clean or near-clean signals -
 // this checks what a shorter window costs on *noisy* input, which is the case that
 // decides option A (keep 48 ms) vs option C (shrink to 32 ms).
 TEST_CASE ("nsdf: window-duration sweep at 16 vs 24 kHz", "[.sweep]")

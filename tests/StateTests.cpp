@@ -197,7 +197,7 @@ TEST_CASE ("state: a session saved before the calibration split loads unchanged"
     // Sessions written before Calibration was split into Output + Input have a
     // "latencyMs" property and no "inputLatencyMs". Those must keep their calibration and
     // pick up an input offset of 0, which is the value at which detectionOffsetSec()
-    // reduces to its pre-split form — so reopening an old project changes nothing.
+    // reduces to its pre-split form - so reopening an old project changes nothing.
     juce::ValueTree legacy ("RBVocalSingState");
     legacy.setProperty ("latencyMs", -60,  nullptr);
     legacy.setProperty ("liveMic",   true, nullptr);
@@ -292,7 +292,7 @@ TEST_CASE ("state: empty block is rejected without crashing, defaults intact", "
 
 TEST_CASE ("tuning: with the switch off the shipped constants are guaranteed", "[state][tuning]")
 {
-    // The structural safety property. Not "the defaults happen to match" — with the switch
+    // The structural safety property. Not "the defaults happen to match" - with the switch
     // off the tuning values are never read at all, so a future knob added with a wrong
     // default still cannot change an existing install.
     RBVocalSingAudioProcessor proc;

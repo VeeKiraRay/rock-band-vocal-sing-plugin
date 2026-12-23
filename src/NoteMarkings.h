@@ -2,14 +2,13 @@
 #include <cstddef>
 #include <vector>
 
-// Note markings — which of the highway's per-note labels actually get drawn.
+// Note markings - which of the highway's per-note labels actually get drawn.
 //
-// Pure and JUCE-free (header-only, no .cpp) so the unit tests can exercise the yield rule
-// without a Graphics context or a loaded chart. drawHighway measures the text (which needs
-// JUCE), builds one Candidate per note that wants a label, and delegates the decision here.
+// Header-only and JUCE-free. drawHighway measures the text (which needs JUCE), builds one
+// Candidate per note that wants a label, and delegates the decision here.
 //
-// THE PROBLEM THIS SOLVES: a label is 12 px tall, while a lane is highwayHeight / (span+1)
-// — roughly 29 px on the 12-semitone minimum span, ~15 px on a 24-semitone one. So a label
+// THE PROBLEM THIS SOLVES: a label is 12 px tall, while a lane is highwayHeight / (span+1) -
+// roughly 29 px on the 12-semitone minimum span, ~15 px on a 24-semitone one. So a label
 // covers one to two lanes. In Harmonies mode HARM2 routinely sits one semitone from Main,
 // which puts one part's label straight on top of the other part's bar and label. Yielding
 // only on an exact pitch match does not cover that; the clearance has to be tested as
@@ -19,7 +18,7 @@ namespace rbmark
 {
 
 // Half-open on both axes, matching juce::Rectangle: an edge touching an edge is not an
-// overlap. A rect with x2 <= x1 or y2 <= y1 is empty and intersects nothing — which is how
+// overlap. A rect with x2 <= x1 or y2 <= y1 is empty and intersects nothing - which is how
 // a caller says "this note occupies no space a label has to avoid" (a talkie's translucent
 // full-height column is readable through, so it is passed empty rather than as its bar).
 struct Rect
@@ -45,7 +44,7 @@ struct Candidate
 };
 
 // Decides which candidates are drawn. `in` must arrive ordered by priority (0 first), then
-// by time within a priority — a stable sort on priority gives that, since the note list is
+// by time within a priority - a stable sort on priority gives that, since the note list is
 // already time-ordered.
 //
 // The policy:
@@ -58,7 +57,7 @@ struct Candidate
 //
 // Written through an out-param rather than returned so the caller can hand in a persistent
 // scratch vector and keep paint allocation-free. O(n^2) in the number of candidates, which
-// is the count of *visible* notes across all parts — tens, not thousands.
+// is the count of *visible* notes across all parts - tens, not thousands.
 inline void placeMarkings (const std::vector<Candidate>& in, std::vector<char>& acceptedOut)
 {
     acceptedOut.assign (in.size(), 0);

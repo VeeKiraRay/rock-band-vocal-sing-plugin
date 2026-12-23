@@ -2,8 +2,8 @@
 #include <algorithm>
 #include <cmath>
 
-// Segmentation pipeline (2026-07 take-export work). Every pass operates on sample times,
-// never sample counts — frame spacing is ~16 ms at 60 fps but ~50 ms at the 20 fps
+// Segmentation pipeline. Every pass operates on sample times,
+// never sample counts - frame spacing is ~16 ms at 60 fps but ~50 ms at the 20 fps
 // frame cap, and irregular under dropped frames.
 
 namespace rbtake
@@ -53,7 +53,7 @@ std::vector<ExportedNote> segmentPitchTrail (const std::vector<TrailPoint>& trai
                                 [&p] (const Segment& s) { return s.end - s.start < p.minNoteLen; }),
                 segs.end());
 
-    // Pass 4: merge adjacent same-pitch segments whose gap fits in maxGapMerge —
+    // Pass 4: merge adjacent same-pitch segments whose gap fits in maxGapMerge -
     // re-joins a held note fragmented by a dropped spike or an unvoiced consonant
     // blip. Merging only lengthens, so no re-drop pass is needed.
     std::vector<Segment> merged;

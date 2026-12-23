@@ -3,7 +3,7 @@
 #include <cmath>
 #include <algorithm>
 
-// Implementation of rbpitch::Detector — the monophonic pitch-detection front end.
+// Implementation of rbpitch::Detector - the monophonic pitch-detection front end.
 //
 // pushSample() is the whole pipeline: condition at the host rate, decimate to the fixed
 // internal rate, fill the analysis ring, and once per kPitchHop run detectPitch() over it
@@ -53,17 +53,17 @@ void Detector::setBiquadHP (Biquad& f, double sampleRate, double freq)
 void Detector::prepare (double hostSampleRate)
 {
     // Fixed ~24 kHz internal detection rate by integer decimation: 44.1/48 kHz ÷ 2,
-    // 88.2/96 kHz ÷ 4, 176.4 kHz ÷ 7, 192 kHz ÷ 8 → detectRate ≈ 22.05–25.2 kHz. The
+    // 88.2/96 kHz ÷ 4, 176.4 kHz ÷ 7, 192 kHz ÷ 8 → detectRate ≈ 22.05-25.2 kHz. The
     // window and lag ranges are in internal samples, so the detection floor and cadence
     // survive every host rate without buffer scaling. 22050 and 24000 measure identically,
-    // so both host families get the same behaviour (measured by the 2026-08 rate sweep).
+    // so both host families get the same behaviour.
     decimFactor = std::max (1, (int) std::lround (hostSampleRate / 24000.0));
     detectRate  = hostSampleRate / (double) decimFactor;
 
     // Front-end conditioning at the host rate: high-pass against rumble/plosives, two
     // cascaded low-passes as the decimator's anti-alias filter (the internal Nyquist is
     // ≥ 7.35 kHz at the rates above; NSDF needs nothing past ~2 kHz). The high-pass tracks
-    // the bottom of the searched band rather than sitting at a fixed frequency — a cutoff
+    // the bottom of the searched band rather than sitting at a fixed frequency - a cutoff
     // above the lowest expected pitch attenuates the very fundamentals the detector is
     // meant to find, and the old fixed 70 Hz sat above MIDI 36 (65.4 Hz). Deriving it
     // keeps the two from drifting apart again.
@@ -188,7 +188,7 @@ float Detector::detectPitch (const float* samples, int numSamples)
     lastAboveGate = aboveGate;
     if (!aboveGate)
     {
-        octaveRunHops = 0;   // silence ends any run — see kOctaveRunHops
+        octaveRunHops = 0;   // silence ends any run - see kOctaveRunHops
         return 0.0f;
     }
 
@@ -204,7 +204,7 @@ float Detector::detectPitch (const float* samples, int numSamples)
         default: hz = detectPitchAutocorrelation (samples, numSamples); break;
     }
 
-    // The fallback detectors have no confidence measure — a successful detection counts as
+    // The fallback detectors have no confidence measure - a successful detection counts as
     // fully voiced so the clarity consumers behave sanely under them. They have no
     // octave-rival measure either, and lastDetectOctaveRatio stays 0 for them: "no evidence
     // of an octave error" rather than a fabricated reassurance.
@@ -220,9 +220,9 @@ float Detector::detectPitchAutocorrelation (const float* samples, int numSamples
 {
     const auto [minLag, maxLag] = lagBounds (detectRate, kMaxLagBuf);
 
-    // Only needs a non-empty correlation width — requiring numSamples ≥ 2 × maxLag was
-    // over-strict and silently disabled this fallback once the lag range widened to
-    // 60 Hz (the 2026-08 findings measured 0.4× of the lag range as lossless).
+    // Only needs a non-empty correlation width: a width of 0.4× the lag range measures as
+    // lossless, so requiring numSamples ≥ 2 × maxLag would disable this fallback for
+    // nothing.
     if (numSamples <= maxLag) return 0.0f;
 
     float bestCorr = -1.0f;
@@ -235,11 +235,9 @@ float Detector::detectPitchAutocorrelation (const float* samples, int numSamples
         for (int n = 0; n < limit; ++n)
             corr += samples[n] * samples[n + lag];
 
-        // Mean, not sum: the overlap shrinks as the lag grows, so a raw sum falls off
-        // with lag for reasons that have nothing to do with periodicity and biases the
-        // search toward short lags — the same defect fixed-width summation addresses in
-        // YIN (2026-08 findings). Latent until the scanned band
-        // widened; before that, minLag happened to sit past the crossover.
+        // Mean, not sum: the overlap shrinks as the lag grows, so a raw sum falls off with
+        // lag for reasons that have nothing to do with periodicity and biases the search
+        // toward short lags - the same defect fixed-width summation addresses in YIN.
         corr /= (float) limit;
 
         if (corr > bestCorr) { bestCorr = corr; bestLag = lag; }
@@ -310,7 +308,7 @@ float Detector::detectPitchMPM (const float* samples, int numSamples)
     const auto [minLag, maxLag] = lagBounds (detectRate, kMaxLagBuf);
 
     // nsdf(τ) = 2·acf(τ) / m(τ), same values as the direct O(N × maxLag) loop this
-    // replaced — only the computation route changed. acf(τ) for all lags at once is
+    // replaced - only the computation route changed. acf(τ) for all lags at once is
     // IFFT(|FFT(x)|²) (zero-padded, kFftSize ≥ numSamples + maxLag keeps it linear);
     // m(τ) = Σ x_j² + Σ x_{j+τ}² over the overlap comes from a prefix sum of x².
     jassert (numSamples + maxLag <= kFftSize);
@@ -340,10 +338,9 @@ float Detector::detectPitchMPM (const float* samples, int numSamples)
         nsdf[tau] = (m > 0.0f) ? 2.0f * fftScratch[tau] / m : 0.0f;
     }
 
-    // Peak selection, boundary rejection, the clarity gate and parabolic interpolation
-    // all live in rbpitch::findNsdfPeak (src/NsdfPeak.h) — pure, so the unit tests drive
-    // them on hand-built NSDF tables instead of hoping a synthesised signal hits each
-    // path. Clarity is published even when the frame is rejected for being unvoiced.
+    // Peak selection, boundary rejection, the clarity gate and parabolic interpolation all
+    // live in rbpitch::findNsdfPeak (src/NsdfPeak.h). Clarity is published even when the
+    // frame is rejected for being unvoiced.
     //
     // The octave guard rides along as one extra parameter: 0 skips the rival search, so
     // Off costs nothing and returns exactly what it always did.
@@ -357,20 +354,20 @@ float Detector::detectPitchMPM (const float* samples, int numSamples)
 
     if (peak.tau <= 0.0f)
     {
-        octaveRunHops = 0;   // unvoiced hop — see kOctaveRunHops
+        octaveRunHops = 0;   // unvoiced hop - see kOctaveRunHops
         return 0.0f;
     }
 
     // Persistence filter. A single hop's rival proves very little: pitch transitions and
     // strong-2nd-harmonic vowels both raise one for a few hops with the pitch entirely
     // correct. Only a rival that survives kOctaveRunHops consecutive voiced hops is
-    // treated as a real octave error. The raw ratio above is left unfiltered — it is the
+    // treated as a real octave error. The raw ratio above is left unfiltered - it is the
     // evidence, and the stats chip shows it so the thresholds can be judged from real
     // material; this is the decision.
     octaveRunHops = (peak.octaveTau > 0.0f) ? octaveRunHops + 1 : 0;
     lastDetectOctaveDoubt = (octaveRunHops >= kOctaveRunHops);
 
-    // Correct mode takes the rival lag — half the period, so an octave up. Reporting it
+    // Correct mode takes the rival lag - half the period, so an octave up. Reporting it
     // here rather than in the editor is what keeps the correction consistent across every
     // consumer: it goes through the median filter with its neighbours, and the corrected
     // value is what reaches scoring, the pitch trail and the take export. The doubt flag

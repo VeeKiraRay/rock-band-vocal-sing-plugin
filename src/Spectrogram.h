@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-// Spectrogram overlay — the pure rules behind the highway heatmap.
+// Spectrogram overlay - the pure rules behind the highway heatmap.
 //
 // The overlay reads the plugin's own track offline, turns it into columns of energy per
 // pitch row, and draws that as the highway background. Because the highway's vertical axis
@@ -17,10 +17,10 @@
 // in FFT bins: a sung note's fundamental then lands exactly on its lane, and its harmonics
 // on the lanes +12 / +19 / +24 above.
 //
-// Everything here is JUCE-free and header-only so the unit tests can pin the geometry and
-// the ordering without an editor, a FFT or a REAPER instance: the analysis grid, the two
-// axis remaps (FFT bins -> pitch rows, pitch rows -> screen rows), the dB quantisation the
-// cache stores, the colour mapping, and which block to analyse next.
+// Everything here is JUCE-free and header-only, with no editor, FFT or REAPER instance
+// involved: the analysis grid, the two axis remaps (FFT bins -> pitch rows, pitch rows ->
+// screen rows), the dB quantisation the cache stores, the colour mapping, and which block
+// to analyse next.
 
 namespace rbspec
 {
@@ -36,8 +36,8 @@ constexpr double kReadRate = 8000.0;
 constexpr int    kHopSamples = 40;
 constexpr double kHopSec     = kHopSamples / kReadRate;
 
-// The cache is kept in 1 s blocks. Blocks are counted from project time 0 — block k covers
-// [k, k + 1) seconds — so a block's identity never depends on where the stem's items
+// The cache is kept in 1 s blocks. Blocks are counted from project time 0 - block k covers
+// [k, k + 1) seconds - so a block's identity never depends on where the stem's items
 // start, and a column's time is plain arithmetic.
 constexpr int    kColumnsPerBlock = 200;
 constexpr double kBlockSec        = kColumnsPerBlock * kHopSec;
@@ -96,7 +96,7 @@ inline double pitchToHz (double midi) noexcept { return 440.0 * std::pow (2.0, (
 inline double hzToPitch (double hz)   noexcept { return 69.0 + 12.0 * std::log2 (hz / 440.0); }
 
 // ─── Resampling one axis onto another ────────────────────────────────────────
-// Both remaps — FFT bins onto pitch rows, and pitch rows onto screen rows — have the same
+// Both remaps - FFT bins onto pitch rows, and pitch rows onto screen rows - have the same
 // shape: a destination cell covers some span of a source axis whose cells are centred on
 // whole numbers. Two cases, and the choice between them matters:
 //
@@ -149,7 +149,7 @@ inline SampleRule sampleRule (double lo, double hi, int numSource) noexcept
     return r;
 }
 
-// Applies a rule to a source array. fallback is what an out-of-range cell reads as —
+// Applies a rule to a source array. fallback is what an out-of-range cell reads as -
 // the caller's "nothing here" value (the dB floor, for the cache).
 template <typename T>
 inline float applyRule (const SampleRule& r, const T* src, float fallback) noexcept
@@ -261,7 +261,7 @@ inline std::uint8_t quantiseMagnitude (float mag) noexcept
 enum class Palette { Muted = 0, Heat = 1 };
 
 // Index 0 of every palette is the highway background, so silence looks like the ordinary
-// highway rather than a black slab. Must equal kHighwayBg in EditorVisuals.h — that header
+// highway rather than a black slab. Must equal kHighwayBg in EditorVisuals.h - that header
 // is JUCE, so the value is restated here and a test pins the two together.
 constexpr std::uint32_t kBackgroundArgb = 0xff080818;
 
@@ -283,12 +283,10 @@ constexpr float kMinRangeDb     =  30.0f;
 constexpr float kMaxRangeDb     =  90.0f;
 
 // The level (before Brightness) that stays mid-palette at every Contrast. Contrast works from
-// the middle, like an image editor's: more of it spreads the levels above the pivot further
-// up the palette and those below it further down, so the voice's lines get brighter *and*
-// their faint edges drop into the background. An earlier version anchored the top instead,
-// which made more contrast only ever darken - lines thinned and dimmed, nothing popped
-// (found in REAPER, 2026-12-20). -30 dB is the middle of the 60 dB span at 50 %, so 50 % is
-// exactly that earlier picture: 0 dB at the top, -60 dB at the background.
+// the middle, like an image editor's: more of it spreads the levels above the pivot further up
+// the palette and those below it further down, so the voice's lines get brighter *and* their
+// faint edges drop into the background. -30 dB is the middle of the 60 dB span at 50 %, so 50
+// % maps 0 dB to the top and -60 dB to the background.
 constexpr float kContrastPivotDb = -30.0f;
 
 // The range is offered as Contrast, a percentage, because a dB span runs the wrong way for a
@@ -345,7 +343,7 @@ namespace detail
 // Muted: navy -> desaturated violet -> pale lavender, deliberately stopping short of white.
 // Every overlay on the highway is a saturated colour (cyan, amber, brown, gold, red,
 // magenta) or white (trail, arrowhead), and the brightest heat is exactly where the trail
-// sits on a correct detection — so the palette must never reach the trail's colour.
+// sits on a correct detection - so the palette must never reach the trail's colour.
 // Heat: the familiar black -> red -> yellow ramp, for anyone used to REAPER's view.
 // bgArgb is the silence end: the highway background, or kLaneShadeArgb on a shaded lane, from
 // which low levels then fade into the palette.
@@ -537,15 +535,14 @@ inline ColumnSpan columnsForPixel (std::int64_t kpx, double pixPerSec) noexcept
 
 // ─── Audio fingerprint ───────────────────────────────────────────────────────
 // REAPER's AudioAccessorValidateState answers only "did this track's state change", and item
-// selection is part of that state: clicking the track or an item marked the heatmap out of
-// date. So the cache fingerprints the items' state chunks — REAPER's text form of an item,
-// one setting per line — and goes stale only when the fingerprint moves.
+// selection is part of that state. So the cache fingerprints the items' state chunks -
+// REAPER's text form of an item, one setting per line - and goes stale only when the
+// fingerprint moves.
 //
-// A line is skipped only once it is proven harmless in REAPER. One skipped wrongly would
-// leave a misaligned heatmap unflagged, which is worse than a false "out of date", so nothing
-// is skipped on suspicion. Measured 2026-12-20 by logging every item's chunk against the
-// accessor's report: selection flips "SEL 0"/"SEL 1" and nothing else, while every real edit
-// tried — move, trim, fade, split, item volume and pan, and the undo of each — changed some
+// A line is skipped only once it is proven harmless. One skipped wrongly would leave a
+// misaligned heatmap unflagged, which is worse than a false "out of date", so nothing is
+// skipped on suspicion. Selection flips "SEL 0"/"SEL 1" and nothing else, while every real
+// edit - move, trim, fade, split, item volume and pan, and the undo of each - changes some
 // other line (POSITION, LENGTH, FADEOUT, VOLPAN, or a whole new item).
 
 inline bool chunkLineIsHarmless (std::string_view line) noexcept
@@ -554,8 +551,8 @@ inline bool chunkLineIsHarmless (std::string_view line) noexcept
 }
 
 // The published 64-bit FNV-1a parameters (Fowler-Noll-Vo): the offset basis and the FNV prime,
-// in the hex form the reference gives them. Nothing here depends on these exact values — the
-// fingerprint is only ever compared with others taken in the same session — but using the
+// in the hex form the reference gives them. Nothing here depends on these exact values - the
+// fingerprint is only ever compared with others taken in the same session - but using the
 // standard ones keeps the hash checkable against any FNV-1a implementation.
 constexpr std::uint64_t kFingerprintSeed  = 0xcbf29ce484222325ull;   // 14695981039346656037
 constexpr std::uint64_t kFingerprintPrime = 0x00000100000001b3ull;   // 1099511628211 = 2^40 + 2^8 + 0xb3

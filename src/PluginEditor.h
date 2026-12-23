@@ -4,10 +4,10 @@
 #include "AudibleLead.h"
 #include "SmoothPlayhead.h"
 #include "TakeExport.h"    // rbtake::TrailPoint (= TrailSample) + segmentPitchTrail
-#include "FrameHealth.h"   // rbperf::classifyFrames — the frame-health rule
-#include "NoteMarkings.h"  // rbmark::placeMarkings — the note-marking yield rule
-#include "SlideHits.h"     // rbslide::hitInterval — slide-connector scoring
-#include "SpectrogramChartCheck.h"   // rbspeccheck — the chart check against the spectrogram
+#include "FrameHealth.h"   // rbperf::classifyFrames - the frame-health rule
+#include "NoteMarkings.h"  // rbmark::placeMarkings - the note-marking yield rule
+#include "SlideHits.h"     // rbslide::hitInterval - slide-connector scoring
+#include "SpectrogramChartCheck.h"   // rbspeccheck - the chart check against the spectrogram
 #include <array>
 #include <limits>
 
@@ -68,7 +68,7 @@ private:
     // (by identity, so only edited notes lose their gold). A no-op when it already is.
     void syncHitsToChart();
     // Re-aligns noteHitSpans to a freshly reloaded chart by note identity (see
-    // noteHitKeys) instead of clearing — only actually-changed notes lose their gold.
+    // noteHitKeys) instead of clearing - only actually-changed notes lose their gold.
     void remapNoteHitSpans ();
     // Rebuilds `slides` (the gaps the slide connectors span) from the current chart.
     void rebuildSlides ();
@@ -77,11 +77,11 @@ private:
     void drawStatusBar   (juce::Graphics&, juce::Rectangle<int>);   // fps / priority / renderer info
     void drawMessageBar  (juce::Graphics&, juce::Rectangle<int>);   // chart status + frame-skip warning
     // "Save take" button handler: segments pitchTrail and writes the notes as a MIDI
-    // item on a new timestamped track below the plugin's track (2026-07 take-export work).
+    // item on a new timestamped track below the plugin's track.
     void saveCurrentTake ();
     void openMidiFile    ();
     // Settings-popup callback for the Lyrics size row: stores + persists the scale,
-    // then re-applies window geometry (delta-based resize; see 2026-07 lyrics-size work).
+    // then re-applies window geometry (a delta-based resize).
     void applyLyricScale (float newScale);
 
     void mouseDown  (const juce::MouseEvent&) override;
@@ -100,12 +100,12 @@ private:
     enum class LyricMode { Scrolling, Static };
     LyricMode lyricMode { LyricMode::Scrolling };
 
-    // Squash guard — scrolling-strip overlap handling (2026-07 squash-guard work).
+    // Squash guard - scrolling-strip overlap handling.
     // Persisted as int (savedSquashGuard); order is part of the saved state.
     enum class SquashMode { Off, Spacing, Shrink, Hybrid };
     SquashMode squashGuard { SquashMode::Off };
 
-    // Note markings — what the highway writes above each note bar. Lyric-only is what the
+    // Note markings - what the highway writes above each note bar. Lyric-only is what the
     // highway has always drawn; the pitch is the addition. Persisted as int
     // (savedNoteMarkings); order is part of the saved state.
     enum class NoteMarkings { Off, Lyric, Pitch, Both };
@@ -161,7 +161,7 @@ private:
     // segmented pair next to the real Solo/Harmonies and Scrolling/Static pairs.
     // When on, a mouse-press on a note bar drags its pitch; otherwise the press
     // seeks the playhead (unchanged). Forced off unless REAPER is connected and the
-    // write-side API resolved. Session-only — never persisted.
+    // write-side API resolved. Session-only - never persisted.
     bool editMode { false };
 
     // ── Actions popup state ───────────────────────────────────────────────────
@@ -177,7 +177,7 @@ private:
 
     // ── Offline stem tools ────────────────────────────────────────────────────
     // Stem mode reads the plugin's own track directly, so the pitch readout describes the
-    // *stem under the cursor* rather than the mic. It governs the offline tools only —
+    // *stem under the cursor* rather than the mic. It governs the offline tools only -
     // what the detection settings do is a separate question, answered by "Live-mic used".
     //
     // Persisted through savedStemMode (the audio thread never reads it, so it follows the
@@ -203,7 +203,7 @@ private:
 
     // Batch sweep: reads the whole stem offline and fills the pitch trail, so Save take
     // can write a reference MIDI with no playback and no singing at all. Chunked across
-    // frames rather than run in one go — a 4-minute stem is ~22k detections, and a
+    // frames rather than run in one go - a 4-minute stem is ~22k detections, and a
     // blocking loop would freeze REAPER for the duration. Driven from onFrame(), which
     // keeps running while the Actions popup is open (a CallOutBox does not block VBlank),
     // so a sweep started there continues whether or not the popup is dismissed.
@@ -247,7 +247,7 @@ private:
 
     // How much audio to analyse per cursor position. The octave guard needs
     // kOctaveRunHops consecutive voiced hops before it believes a rival, so a single
-    // window would leave it permanently unable to fire — silently dead in the one mode
+    // window would leave it permanently unable to fire - silently dead in the one mode
     // built to inspect stems for octave errors. 150 ms is ~3600 internal samples: the
     // window fill plus ~11 hops, comfortably past the 6 required.
     static constexpr double kStemReadSec = 0.15;
@@ -416,8 +416,8 @@ private:
     static constexpr double kStepInsideSec = 0.001;
 
     // A small slice of each frame, like the heatmap's reads: the check runs on REAPER's UI
-    // thread (Performance lesson 11). Tighter while playing, when every frame also paints;
-    // REAPER priority takes it down to one note a frame.
+    // thread, so time spent here is time REAPER's own UI waits for. Tighter while playing,
+    // when every frame also paints; REAPER priority takes it down to one note a frame.
     static constexpr double kCheckBudgetStoppedSec = 0.002;
     static constexpr double kCheckBudgetPlayingSec = 0.001;
     // How far back from a note to look for other parts' notes overlapping it. Notes are
@@ -492,7 +492,7 @@ private:
     float lastNoteH { 0.0f };
 
     // Drives tooltip display for all controls (main panel + settings popup).
-    // Uses a custom LookAndFeel (tooltipLaf) for 15pt font — must outlive tooltipWindow.
+    // Uses a custom LookAndFeel (tooltipLaf) for 15pt font - must outlive tooltipWindow.
     std::unique_ptr<juce::LookAndFeel> tooltipLaf;
     juce::TooltipWindow tooltipWindow { this };
 
@@ -511,7 +511,7 @@ private:
 
     // Frame cap. 0 = uncapped (free VBlank). Otherwise the minimum seconds between
     // rendered frames. Default 60 fps so high-refresh monitors don't flood REAPER's
-    // shared UI thread with 120–144 repaints/sec.
+    // shared UI thread with 120-144 repaints/sec.
     double      targetFrameInterval { 1.0 / 60.0 };
     juce::int64 lastFrameTicks      { 0 };
 
@@ -525,13 +525,13 @@ private:
 
     // Idle-repaint gating: skip repaint() when nothing visible would change. Sentinels
     // force a paint on the first frame. See onFrame(). The pitch is tracked at
-    // fractional precision — the arrowhead moves on sub-semitone changes.
+    // fractional precision - the arrowhead moves on sub-semitone changes.
     double lastPaintTime       { -1.0e18 };
     float  lastPaintPitch      { -2.0f };
     float  lastPaintHeardPitch { -2.0f };   // see the gate: in stem mode the heard
                                             //   sample moves while the atomic does not
     int    lastPaintStateCount { -2 };
-    // Frame-warning paint inputs: whether the held warning is up, and which one it is —
+    // Frame-warning paint inputs: whether the held warning is up, and which one it is -
     // the verdicts print different advice, so a switch between two bad states changes the
     // picture while a plain "something is wrong" flag would not move. The idle marker is
     // here too, so the status bar swaps to "--" the moment the transport parks.
@@ -558,7 +558,7 @@ private:
     ChartCheckView lastPaintCheckView   { ChartCheckView::Off };
     std::uint32_t lastPaintReadoutText  { 0 };
     // Octave-guard chip state. Its own gate inputs because they move independently of
-    // pitch — a steady note can cross the doubt threshold without currentMidiFloat
+    // pitch - a steady note can cross the doubt threshold without currentMidiFloat
     // changing at all, and the visibility deadline expires with nothing else changing, so
     // without these the chip would not appear (or not clear) while the transport is idle.
     // All constant when the guard is off, so this costs no extra repaints there.
@@ -576,7 +576,7 @@ private:
     bool   heldOctDoubt    { false };
     double heldOctUntil       { 0.0 };   // a reading is still worth showing
     double heldOctVoicedUntil { 0.0 };   // ...and, failing that, "no rival here"
-    // Both decided in onFrame(), consumed by drawStats — see the latch there.
+    // Both decided in onFrame(), consumed by drawStats - see the latch there.
     bool   octChipVisible     { false };
     bool   octChipDashVisible { false };
 
@@ -592,7 +592,7 @@ private:
     double profBarsMs    { 0.0 };
     // drawHighway sub-section EMAs (ms): bg = background fill + section math + lane
     // grid + range labels + playhead; bars = note bars + bend connectors; text =
-    // inline lyric labels (timed separately inside the note loop — the fills-vs-text
+    // inline lyric labels (timed separately inside the note loop - the fills-vs-text
     // split is what decides §d1); ov = range-shift markers + separators + arrowhead.
     double profHwBgMs   { 0.0 };
     double profHwBarsMs { 0.0 };
@@ -604,7 +604,7 @@ private:
     static constexpr double kBusyFactor = 3.0;  // paint ≤ ~1/3 of wall time under load
     // Tolerance on the Frame cap, as a fraction of the target interval. A cap equal to the
     // display refresh rate lands each VBlank a hair either side of the interval, and a
-    // strict comparison then rejects roughly one in six — see the frameGate comment in
+    // strict comparison then rejects roughly one in six - see the frameGate comment in
     // onFrame(). Applies to the cap only, never to the paint-budget floor.
     static constexpr double kFrameSlack = 0.1;
 
@@ -612,15 +612,15 @@ private:
     // frames). When false (default), the plugin renders as fast as it can.
     bool reaperPriority { false };
 
-    // Output calibration (ms) — how late the song reaches the listener's ears, subtracted
+    // Output calibration (ms) - how late the song reaches the listener's ears, subtracted
     // from render time in paint() so the note at the playhead line is the one they hear.
     // Applies only while the transport is playing; see drawingOffsetSec().
     int    latencyOffsetMs { 0 };
-    // Input calibration (ms) — how late a detection is filed relative to when the sound
+    // Input calibration (ms) - how late a detection is filed relative to when the sound
     // was actually made: the mic/interface input latency plus the analysis chain (window
     // fill + median, measured in tests/DetectionLatencyTests.cpp at ~5 ms for a phrase-start
     // onset and ~29 ms for a mid-phrase legato step). Independent of latencyOffsetMs
-    // because it compensates a different physical delay — sharing one number forced a
+    // because it compensates a different physical delay - sharing one number forced a
     // choice between the chart sitting on the audio and the trail sitting on the chart.
     int    inputOffsetMs  { 0 };
     // Does the *output* offset apply to detected pitch as well? A live singer's voice is
@@ -629,15 +629,15 @@ private:
     // (a stem, a recorded take) never made that trip and is already at its true project
     // time. See detectionOffsetSec().
     // Lives on the processor now (the audio thread reads it to pick the tuning), so
-    // there is no editor-side copy to keep in sync — read it where it is needed.
+    // there is no editor-side copy to keep in sync - read it where it is needed.
     bool liveMicUsed() const
     {
         return audioProcessor.savedLiveMicInput.load();
     }
-    // Session-only scroll rate (px/s) — drives both highway and lyric strips together.
+    // Session-only scroll rate (px/s) - drives both highway and lyric strips together.
     float  pixPerSec       { 200.0f };
-    // Lyric-strip scale (1.0 = 100%) — scales strip text and the strip heights
-    // themselves (2026-07 lyrics-size work). Highway inline labels are not covered.
+    // Lyric-strip scale (1.0 = 100%): scales strip text and the strip heights themselves.
+    // Highway inline labels are not covered.
     float  lyricScale      { 1.0f };
     // Session-only playback rate (1.0 = normal). Owned locally since GetPlayRate doesn't
     // load in this REAPER version; stepped by Up/Down keys and passed to CSurf_OnPlayRateChange.
@@ -670,11 +670,11 @@ private:
     // tolerance, index-aligned with chartNotes. drawHighway fills the covered
     // portions of each bar gold; the per-note coverage ratio is the building block
     // for phrase-level scoring later. Accumulation only happens while the transport
-    // is actually playing (REAPER path) — while stopped the tracked time follows the
+    // is actually playing (REAPER path) - while stopped the tracked time follows the
     // edit cursor, so cursor moves must not count as singing or fire the reset.
     // Highlights persist while stopped so the take can be reviewed; hitResetPending
     // arms on any time discontinuity (seek, loop wrap) *and* on every stopped→playing
-    // transition (onFrame poll gate — uniform across REAPER cursor-on-stop prefs),
+    // transition (onFrame poll gate - uniform across REAPER cursor-on-stop prefs),
     // then the next sung pass starts from a clean slate. Chart reloads remap the
     // spans by note identity (remapNoteHitSpans) instead of clearing. (Could become
     // a setting if a keep-across-passes workflow surfaces.)
@@ -685,7 +685,7 @@ private:
 
     // Identity snapshot of the chart the spans are aligned to. On reload, a note
     // matching on (startTime, endTime, part) keeps its gold if its pitch is also
-    // unchanged — so editing one note drops only that note's spans, and unrelated
+    // unchanged - so editing one note drops only that note's spans, and unrelated
     // project changes (which still trigger a chart re-read) drop nothing.
     // slidePrevEnd/slidePrevPitch describe the note before a "+" slide note (-1 when the
     // note is not a slide): editing that note moves the slide's target line, so the
@@ -714,7 +714,7 @@ private:
 
     // Percussion results, index-aligned with getChartPercussion(). Same lifecycle as the
     // note-hit spans above in every respect: scored only while playing, kept while stopped
-    // for review, cleared by hitResetPending, remapped on reload (by start time — see
+    // for review, cleared by hitResetPending, remapped on reload (by start time - see
     // remapPercHits) and parked across a transient empty read.
     std::vector<rbperc::Hit> percHits;
     std::vector<double>      percHitKeys;     // start times percHits is aligned to
@@ -725,7 +725,7 @@ private:
     double percResolvedUpTo { -1.0 };
 
     // Pitch trail: the sung fractional pitch of the current pass, one sample per hop,
-    // time-ascending. Raw in both axes — unsnapped/unwrapped pitch (octave wrapping is
+    // time-ascending. Raw in both axes - unsnapped/unwrapped pitch (octave wrapping is
     // applied per-sample at draw so the toggle and section transitions apply live) and
     // raw project time (drawHighway applies the Calibration offset, so the take export
     // gets true project time); pitch < 0 is a gap marker that breaks the drawn contour.
@@ -734,7 +734,7 @@ private:
 
     // Recent detections backing heardDetection(), so the playhead-line marker can show
     // the audio being heard rather than the newest analysed. Deliberately independent of
-    // the Pitch Trail setting and of the pass lifecycle — a plain rolling window, never
+    // the Pitch Trail setting and of the pass lifecycle - a plain rolling window, never
     // cleared. 256 samples is ~2.7 s at the ~94 Hz hop rate, ample for the +500 ms maximum
     // Calibration even with dropped frames.
     static constexpr int kDetHistorySize = 256;
@@ -743,7 +743,7 @@ private:
     int detHistoryCount { 0 };   // entries written, saturating at kDetHistorySize
 
     // Reusable scratch buffer for draining audioProcessor's per-hop pitch queue
-    // in updateNoteHits() — reused every frame to avoid per-frame allocation.
+    // in updateNoteHits() - reused every frame to avoid per-frame allocation.
     std::vector<RBVocalSingAudioProcessor::HopSample> hopScratch;
     // The played pass's scoring state (HopScoring).
     HopScoring liveScoring;
@@ -753,7 +753,7 @@ private:
 
     // Transient message-bar flash (take-export feedback). Drawn by drawMessageBar with
     // priority over chartStatus until flashUntil (seconds, Time::getMillisecondCounterHiRes
-    // clock) — chartStatus alone would be overwritten ~50 ms later by the post-export
+    // clock) - chartStatus alone would be overwritten ~50 ms later by the post-export
     // chart reload.
     juce::String flashMessage;
     double       flashUntil { 0.0 };
@@ -766,13 +766,13 @@ private:
     int                lyricWidthCacheVersion { -1 };
     float              lyricWidthCacheFontH   { -1.0f };
 
-    // Scrolling-pill scratch for the squash-guard passes (2026-07 squash-guard work): refilled
-    // per strip per frame (collect → adjust → draw). A member so its capacity persists
-    // across frames — after warm-up paint does no allocation.
+    // Scrolling-pill scratch for the squash-guard passes: refilled per strip per frame
+    // (collect → adjust → draw). A member so its capacity persists across frames - after
+    // warm-up paint does no allocation.
     struct ScrollPill { int noteIdx; float anchorX, x, tw, drawW; };
     std::vector<ScrollPill> pillScratch;
 
-    // Inline-label lyric widths, the highway's own copy of the cache above — same shape,
+    // Inline-label lyric widths, the highway's own copy of the cache above - same shape,
     // different font (the strip's rescales with the Lyrics size setting; the highway's is a
     // fixed 10 pt), so the two cannot share one table.
     std::vector<float> hwLabelWidthCache;
@@ -780,7 +780,7 @@ private:
     float              hwLabelWidthCacheFontH   { -1.0f };
 
     // Pitch-mark widths, indexed by MIDI pitch. Only 128 strings exist at one fixed font,
-    // so this needs no chart-version key — just the font height it was measured at.
+    // so this needs no chart-version key - just the font height it was measured at.
     // -1 = not yet measured.
     std::array<float, 128> hwPitchMarkWidths {};
     float                  hwPitchMarkWidthsFontH { -1.0f };
@@ -790,17 +790,17 @@ private:
 
     // Note-marking scratch for the collect → place → draw passes over the visible notes,
     // members for the same reason pillScratch is: capacity persists, so paint allocates
-    // nothing after warm-up. Written from paint() — safe on the message thread, and JUCE's
-    // attachTo GL path holds the MessageManagerLock around paint (Performance lessons §5),
+    // nothing after warm-up. Written from paint() - safe on the message thread, and JUCE's
+    // attachTo GL path holds the MessageManagerLock around paint,
     // but this joins the chart snapshot on the list of state a full decoupled
     // renderOpenGL() pivot would have to deal with.
     std::vector<rbmark::Candidate> markScratch;
     std::vector<char>              markAccepted;
 
-    // Static-lyric-mode phrase layout cache (2026-07 paint phase, c5): the
-    // collected syllable list + measured widths for one (strip, role) slot, rebuilt
-    // only when the chart, phrase index, or font changes — while inside a phrase,
-    // drawing does no collecting or measuring. Colour stays per-frame (depends on t).
+    // Static-lyric-mode phrase layout cache: the collected syllable list + measured widths
+    // for one (strip, role) slot, rebuilt only when the chart, phrase index, or font changes -
+    // while inside a phrase, drawing does no collecting or measuring. Colour stays
+    // per-frame (depends on t).
     struct PhrasePartLayout
     {
         juce::String text, glue;
@@ -821,28 +821,26 @@ private:
                                               int phraseIdx, const PhraseInfo& phrase,
                                               const juce::Font& font);
 
-    // Lyric-strip fonts, constructed once per lyricScale value — juce::Font
-    // construction does typeface-cache lookups, so building them per frame in paint
-    // was wasted work (2026-07 paint phase, c6). Rebuilt lazily at the top of
-    // drawLyricStrip when the Lyrics size setting changes; base sizes 15 / 11 pt.
+    // Lyric-strip fonts, constructed once per lyricScale value - juce::Font construction
+    // does typeface-cache lookups, too costly per frame in paint. Rebuilt lazily at the top
+    // of drawLyricStrip when the Lyrics size setting changes; base sizes 15 / 11 pt.
     juce::Font lyricFontCurrent { 15.0f, juce::Font::bold };  // pills + static current row
     juce::Font lyricFontPreview { 11.0f, juce::Font::bold };  // static preview row
     float      lyricFontsScale  { 1.0f };  // the lyricScale the fonts were built at
 
     // ── Frame accounting ─────────────────────────────────────────────────────
     // Three counters differentiated over a ~1 s window in onFrame(), feeding
-    // rbperf::classifyFrames. They are counted rather than modelled because the figure
-    // they replaced was modelled — derived from how long paint() took — and so read a
-    // contented 60 fps through a scrub that was delivering about 3 (2026-08-29).
+    // rbperf::classifyFrames. Counted rather than modelled: a rate derived from how long
+    // paint() takes cannot see frames that never arrive.
     //
-    // Each answers a different question, and the three together say which stage is at
-    // fault: ticks = is REAPER still handing us the VBlank callback, requested = did the
-    // idle gate want a frame, delivered = did one reach the screen.
+    // Each answers a different question, and together they say which stage is at fault:
+    // ticks = is REAPER still delivering the VBlank callback, requested = did the idle gate
+    // want a frame, delivered = did one reach the screen.
     uint32_t frameTicks      { 0 };   // onFrame() entries, counted before the throttle
     uint32_t paintsRequested { 0 };   // repaint() calls the idle gate approved
     // Written from paint(), which runs on the OpenGL thread when a context is attached.
     // JUCE holds the MessageManagerLock around it (attachTo with component painting does), so
-    // the neighbouring lastPaintSeconds gets away with being plain — but a counter is one
+    // the neighbouring lastPaintSeconds gets away with being plain - but a counter is one
     // relaxed increment and should not lean on that.
     std::atomic<uint32_t> paintsDelivered { 0 };
     uint32_t    snapTicks     { 0 };  // counter values at the last window close
@@ -856,10 +854,9 @@ private:
     double requestedFps  { 0.0 };   // measured frames asked for per second
     double tickFps       { 0.0 };   // measured onFrame() calls per second
     double achievableFps { 0.0 };   // modelled: the best rate paint + the budget allow
-    // Nothing is asking for frames, so the measured rate describes nothing. Distinguished
-    // from a real reading in the status bar rather than left showing whatever the last busy
-    // second happened to produce — a stale "12 fps" on a parked transport reads as a fault
-    // that is not there (found 2026-08-29). Same floor the health rule uses.
+    // Nothing is asking for frames, so the measured rate describes nothing. The status bar
+    // says so rather than keep the last busy second's figure: a stale "12 fps" on a parked
+    // transport reads as a fault that is not there. Same floor the health rule uses.
     bool fpsIdle { true };
 
     // The frame warning is held on screen after the fault clears, the way the take-export
@@ -893,7 +890,7 @@ private:
     int      hintBlockSize        { 0 };
     bool     lastPaintBufferHint  { false };
 
-    // The rate the user asked for: the Frame cap, or 60 when uncapped. Both the health
+    // The requested rate: the Frame cap, or 60 when uncapped. Both the health
     // verdict and the status bar need it, and two copies of the uncapped fallback would
     // drift the moment one was retuned.
     double capFps() const
@@ -910,7 +907,7 @@ private:
     static constexpr int   kWindowW   = 600;
     static constexpr int   kControlsRowH = 40;                  // one row of buttons
     static constexpr int   kControlsH    = 2 * kControlsRowH;   // row 1 + row 2
-    static constexpr int   kStatsH    = 70;   // time/pitch/light row (painted only — no widgets)
+    static constexpr int   kStatsH    = 70;   // time/pitch/light row (painted only - no widgets)
     static constexpr int   kStatusH   = 22;   // fps / priority / renderer info bar
     static constexpr int   kMessageH  = 22;   // chart status + frame-skip warning bar
     static constexpr int   kLyricBaseH = 46;  // 28 current row + 18 preview row at 100% scale
@@ -918,7 +915,7 @@ private:
     static constexpr double kNoteLookback = 5.0;  // seconds
     // Note markings: the inline label row's height, and the gap between the lyric and the
     // pitch mark when a note carries both. kMarkH is the same 12 px the inline lyric has
-    // always been drawn with — it is the label's collision height as well as its box, so
+    // always been drawn with - it is the label's collision height as well as its box, so
     // the two must not drift apart.
     static constexpr float kMarkH   = 12.0f;
     static constexpr float kMarkGap = 4.0f;
@@ -926,16 +923,15 @@ private:
     // the highway the same height now that the controls band is two rows: getHighwayArea()
     // subtracts the whole band, so growing one without the other silently shrinks the
     // highway. The same rule ran in reverse when the stats band's widget row moved into
-    // controls row 2 — kStatsH and this both shrank by it, so the highway did not move.
+    // controls row 2 - kStatsH and this both shrank by it, so the highway did not move.
     static constexpr int   kWindowBaseH   = 375 + kMessageH + kControlsRowH;  // kControlsH + kStatusH + kMessageH + kStatsH + kLyricBaseH + highway, at 100% lyric scale
-    // Strip and window heights are computed from lyricScale (2026-07 lyrics-size work): the
-    // strips scale and the default window height follows, keeping the highway height
-    // constant. At 100% these equal the old kLyricH / kWindowH / kWindowHHarm values.
+    // Strip and window heights are computed from lyricScale: the strips scale and the
+    // default window height follows, keeping the highway height constant.
     int lyricStripH() const { return juce::roundToInt (kLyricBaseH * lyricScale); }
     int windowH()     const { return kWindowBaseH - kLyricBaseH + lyricStripH(); }
     int windowHHarm() const { return windowH() + lyricStripH(); }
 
-    // Seconds to subtract from a detection's raw project time to place it on the chart —
+    // Seconds to subtract from a detection's raw project time to place it on the chart -
     // the single point of truth for the detection timeline. The input offset always
     // applies (the analysis chain files every estimate late regardless of source); the
     // output offset is added only for a live mic, whose voice also made the round trip
@@ -964,17 +960,15 @@ private:
     }
 
     // Seconds to subtract from the drawn position (displayPlayTime) to get the drawing
-    // timeline: Output calib plus, when compensating, the measured REAPER lead - REAPER
-    // renders ahead of what is heard (~270 ms at 128-sample blocks with anticipative FX,
-    // measured 2026-11-12), and the drawn position is the rendered one. Gated on the
-    // transport actually playing: while stopped, cachedPlayTime is the edit cursor, a true
-    // project position with no audio in flight, so there is no monitoring latency to
-    // cancel — applying it anyway drew the chart latencyOffsetMs away from the cursor and
-    // made "park the cursor on a note start" report a sync error that wasn't there
-    // (found 2026-08-08). Only the REAPER path knows the play state; the file fallback's
-    // host playhead only advances during playback, so treat it as always playing.
-    // This shifts chart and trail together — both are mapped through the same t — so
-    // their alignment to each other is identical in both transport states.
+    // timeline: Output calib plus, when compensating, the measured REAPER lead (REAPER
+    // renders ahead of what is heard, ~270 ms at 128-sample blocks with anticipative FX, and
+    // the drawn position is the rendered one). Applied only while the transport plays:
+    // stopped, cachedPlayTime is the edit cursor, a true project position with no audio in
+    // flight, so there is no monitoring latency to cancel, and a cursor parked on a note
+    // start must draw on the playhead line. Only the REAPER path knows the play state; the
+    // file fallback's host playhead only advances during playback, so it counts as always
+    // playing. Chart and trail shift together (both are mapped through the same t), so
+    // their alignment to each other is the same in both transport states.
     double drawingOffsetSec() const
     {
         const bool stopped = audioProcessor.reaperApi.isLoaded() && ! lastIsPlaying;

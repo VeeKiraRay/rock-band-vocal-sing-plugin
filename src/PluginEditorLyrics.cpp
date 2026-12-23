@@ -19,9 +19,8 @@ void RBVocalSingAudioProcessorEditor::drawLyricStrip (juce::Graphics& g,
     const auto& notes = audioProcessor.getChartNotes();
     if (notes.empty()) return;
 
-    // Rebuild the strip fonts when the Lyrics size setting changed — they stay
-    // members so per-frame typeface-cache lookups are avoided
-    // (2026-07 paint phase, c6).
+    // Rebuild the strip fonts when the Lyrics size setting changed - they stay members
+    // so per-frame typeface-cache lookups are avoided.
     const float s = lyricScale;
     if (lyricFontsScale != s)
     {
@@ -79,13 +78,11 @@ void RBVocalSingAudioProcessorEditor::drawLyricStrip (juce::Graphics& g,
         g.saveState();
         g.reduceClipRegion (area);
 
-        // Start at the first note that can reach the left cull margin — everything
-        // earlier was an O(elapsed-song) `continue` sweep before
-        // (2026-07 paint phase, c1). Pills anchor at startTime, so unlike
-        // drawNotesForPart no still-sounding backward extension is needed; the
-        // left-margin `continue` below stays as a boundary guard. The margin scales
-        // with the font — scaled-up text is wider, and a fixed margin would pop
-        // pills in/out at the strip edges.
+        // Start at the first note that can reach the left cull margin rather than sweeping
+        // from the start of the song. Pills anchor at startTime, so unlike drawNotesForPart
+        // no still-sounding backward extension is needed; the left-margin `continue` below
+        // stays as a boundary guard. The margin scales with the font - scaled-up text is
+        // wider, and a fixed margin would pop pills in/out at the strip edges.
         const float  cull     = 120.0f * s;
         const double leftTime = t + ((double) area.getX() - (double) cull - (double) phX) / pixPerSec;
         const auto   startIt  = std::lower_bound (notes.begin(), notes.end(), leftTime,
@@ -113,14 +110,14 @@ void RBVocalSingAudioProcessorEditor::drawLyricStrip (juce::Graphics& g,
             pillScratch.push_back ({ (int) i, x, x, tw, tw });
         }
 
-        // ── Pass 2: squash guard — de-overlap per the selected mode ──────────────
-        // (2026-07 squash-guard work). Pills are in time order and per-strip, so neighbours in
+        // ── Pass 2: squash guard - de-overlap per the selected mode ──────────────
+        // Pills are in time order and per-strip, so neighbours in
         // pillScratch are the only collision candidates. Text boxes must sit 8·s
         // apart: 3·s bg padding each side plus a 2·s visible gap.
         const float pad = 8.0f * s;
         if (squashGuard == SquashMode::Shrink || squashGuard == SquashMode::Hybrid)
         {
-            // Cap each pill's drawn width at the space before the next pill's anchor —
+            // Cap each pill's drawn width at the space before the next pill's anchor -
             // fully for Shrink, to at most a 20% squash for Hybrid (the spacing pass
             // below pushes whatever still overlaps).
             for (size_t k = 0; k + 1 < pillScratch.size(); ++k)
@@ -137,7 +134,7 @@ void RBVocalSingAudioProcessorEditor::drawLyricStrip (juce::Graphics& g,
         if (squashGuard == SquashMode::Spacing || squashGuard == SquashMode::Hybrid)
         {
             // Greedy push-right: max of two functions continuous in t, so pills glide
-            // back onto their anchors as space opens — no popping.
+            // back onto their anchors as space opens - no popping.
             for (size_t k = 1; k < pillScratch.size(); ++k)
                 pillScratch[k].x = std::max (pillScratch[k].anchorX,
                                              pillScratch[k - 1].x + pillScratch[k - 1].drawW + pad);
@@ -167,7 +164,7 @@ void RBVocalSingAudioProcessorEditor::drawLyricStrip (juce::Graphics& g,
             {
                 // Capped pill: shrink proportionally, not by condensing. Lay the text
                 // out at natural size into a box widened by 1/f, then draw through a
-                // uniform scale of f — visually a smaller font at f × the set Lyrics
+                // uniform scale of f - visually a smaller font at f × the set Lyrics
                 // Size, without any per-frame Font construction (PERF c6 rule). f is
                 // stable while scrolling (anchor gaps are time-distances × pixPerSec).
                 // Below the 0.5 floor the box stops matching the text width, so the
@@ -184,7 +181,7 @@ void RBVocalSingAudioProcessorEditor::drawLyricStrip (juce::Graphics& g,
             }
             else
             {
-                // Sub-pixel positioning — GlyphArrangement renders at fractional x so
+                // Sub-pixel positioning - GlyphArrangement renders at fractional x so
                 // the glyph antialiasing shifts smoothly between frames rather than
                 // snapping. Same call as pre-squash-guard: byte-identical rendering.
                 const float fracX = p.x - std::floor (p.x);
@@ -223,7 +220,7 @@ void RBVocalSingAudioProcessorEditor::drawLyricStrip (juce::Graphics& g,
     if (currentIdx < 0) return;
 
     // Split the strip: top 28-px-scaled row for the current phrase, remainder for the
-    // preview. Only the current row is rounded — the preview takes whatever is left of
+    // preview. Only the current row is rounded - the preview takes whatever is left of
     // the strip, so the two rows always sum to lyricStripH() at every scale.
     const int currentH = juce::roundToInt (28.0f * s);
     const auto currentArea = area.removeFromTop (currentH);  // area is now previewArea
@@ -233,7 +230,7 @@ void RBVocalSingAudioProcessorEditor::drawLyricStrip (juce::Graphics& g,
                           (float) area.getX(), (float) area.getRight());
 
     // Render a cached phrase layout into rect, optionally with active/past
-    // highlighting. All collecting/measuring happened in getPhraseLayout — this only
+    // highlighting. All collecting/measuring happened in getPhraseLayout - this only
     // computes per-frame colour and draws.
     auto drawParts = [&] (const PhraseLayoutCache& layout,
                           juce::Rectangle<int>     rect,
@@ -281,12 +278,12 @@ void RBVocalSingAudioProcessorEditor::drawLyricStrip (juce::Graphics& g,
         g.restoreState();
     };
 
-    // Current phrase — full highlighting
+    // Current phrase - full highlighting
     drawParts (getPhraseLayout (harmonyStrip, false, currentIdx,
                                 phrases[currentIdx], lyricFontCurrent),
                currentArea, lyricFontCurrent, true);
 
-    // Next phrase — dim preview (area is the remaining lower strip)
+    // Next phrase - dim preview (area is the remaining lower strip)
     if (currentIdx + 1 < (int) phrases.size())
         drawParts (getPhraseLayout (harmonyStrip, true, currentIdx + 1,
                                     phrases[currentIdx + 1], lyricFontPreview),

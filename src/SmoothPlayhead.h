@@ -4,34 +4,30 @@
 #include <cmath>
 #include <cstddef>
 
-// Smooth playhead — estimate the playback position between audio blocks.
-//
-// Pure and JUCE-free (header-only) so the safeguards are unit-tested without an editor.
+// Smooth playhead - estimate the playback position between audio blocks.
 //
 // While playing, the host reports a new position once per audio block. With a large buffer
 // that is ~12 times a second (4096 samples at 48 kHz), so a highway drawn from the reported
 // position alone steps along at 12 fps: it shows the last block's position, up to one block
-// late, then jumps (found on Linux 2026-11-12; nothing about it is Linux-specific). This
-// estimates the in-between positions from a wall clock, and every new block corrects it.
+// late, then jumps. This estimates the in-between positions from a wall clock, and every
+// new block corrects it.
 //
 // The estimate is a straight line at the play rate, fitted through the last few reports
-// (the mean of their position-minus-wall-clock offsets) - not a re-anchor on each report.
-// Re-anchoring assumes every report is seen the moment its block starts, and a host that
-// delivers blocks in bursts breaks that: on PulseAudio REAPER rendered 2048-sample blocks
-// in pairs ~15 ms apart, so every other report arrived "late" and put the estimate level
-// with what was already drawn. Never-backwards then held the picture for a tick, and
-// 5-10 ticks a second drew nothing new (measured on an Intel N100, 2026-11-13: 37-41
-// drawn of 46 ticks, uncapped). The fitted line averages the burst pattern out, so the
-// picture moves on every tick and frame-to-frame unevenness roughly halves.
+// (the mean of their position-minus-wall-clock offsets), not a re-anchor on each report.
+// Hosts can deliver blocks in bursts (2048-sample blocks in pairs ~15 ms apart, seen with
+// PulseAudio), so re-anchoring would treat every other report as late and, never moving
+// backwards, hold the picture still for a tick. The fitted line averages the burst pattern
+// out, so the picture moves on every tick.
 //
 // It only ever feeds the *drawing* timeline. Scoring stays on hop timestamps and anything
-// written to the project stays raw (the editor keeps drawing, detection and raw project time
-// apart - drawingOffsetSec / detectionOffsetSec in PluginEditor.h), so an estimate
+// written to the project stays raw (the editor keeps drawing, detection and raw project
+// time apart - drawingOffsetSec / detectionOffsetSec in PluginEditor.h), so an estimate
 // error can move the picture by a few milliseconds but can never change a score or an
 // exported note.
 //
-// The rules, each pinned by SmoothPlayheadTests.cpp:
-//   - never moves backwards while playing (a correction behind us is waited out, not shown);
+// The rules:
+//   - never moves backwards while playing (a correction behind the drawn position is waited
+//     out, not shown);
 //   - never runs further past the last reported position than the longest recent gap
 //     between reports, so a stop, a loop end or a seek overshoots by about one block (one
 //     burst, where the host bursts) at most before it is seen;

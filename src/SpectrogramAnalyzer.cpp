@@ -96,8 +96,8 @@ void Analyzer::analyseBlock (const float* input, std::uint8_t* levelsOut)
 }
 
 // ─── Cache worker ────────────────────────────────────────────────────────────
-// The transforms, off REAPER's UI thread. It never touches the REAPER API — a job arrives
-// with its audio already read on the message thread — and shares nothing with the cache but
+// The transforms, off REAPER's UI thread. It never touches the REAPER API - a job arrives
+// with its audio already read on the message thread - and shares nothing with the cache but
 // its two queues, locked only to move a job in or a result out. It has its own Analyzer, so
 // it never races the cache's, which on the message thread only answers window-geometry
 // questions (and analyses, Inline).
@@ -187,7 +187,7 @@ private:
 Cache::Cache (Threading t) : threading (t) {}
 
 // Out of line because Worker is incomplete in the header. The worker stops in its own
-// destructor, before any member it might touch — it touches none — goes away.
+// destructor, before any member it might touch - it touches none - goes away.
 Cache::~Cache() = default;
 
 bool Cache::attach (const ReaperApi& api, void* track)
@@ -336,7 +336,7 @@ bool Cache::validate (double explicitEndSec)
         return false;
 
     // Asked on every poll, stale or not, so the accessor is always reading the audio as it
-    // is now — selection included, harmlessly, since that changes no sample it returns.
+    // is now - selection included, harmlessly, since that changes no sample it returns.
     const bool reported = reader.refresh();
 
     // Frozen while stale: the span belongs to the audio the blocks came from, and the latch
@@ -345,7 +345,7 @@ bool Cache::validate (double explicitEndSec)
         return false;
 
     // A trimmed item, a new take, a moved clip: the blocks now describe audio that is gone.
-    // Marked rather than cleared — see the header for why the rebuild waits for the user.
+    // Marked rather than cleared - see the header for why the rebuild waits for the user.
     if (audioChanged (reported))
     {
         // Nothing built and nothing on its way: no heatmap to protect from a rebuild, so
@@ -394,7 +394,7 @@ bool Cache::updateSpan (double explicitEndSec)
 {
     // The span: everything the accessor can produce, from its first audio, but no further
     // than an explicit [end] marker or kMaxSpanSec. Deliberately *not* the last charted
-    // note, which is what songEndTime falls back to without a marker — while charting, the
+    // note, which is what songEndTime falls back to without a marker - while charting, the
     // part of the stem past the last charted note is exactly the part that needs looking at.
     const double start = reader.startTime();
     double       end   = std::min (reader.endTime(), start + kMaxSpanSec);
@@ -458,7 +458,7 @@ void Cache::submitBlock (int k)
     // Read once per block, at the block's start rather than per column: one accessor call
     // per ~1.25 s of audio instead of 200. A range with no audio (before the first item, a
     // gap between items) reads as silence and analyses to the floor, which draws as the
-    // plain highway background — exactly what a gap should look like.
+    // plain highway background - exactly what a gap should look like.
     std::vector<float> audio ((std::size_t) analyzer.blockInputLength());
     reader.readMono (analyzer.blockInputStart (k), kReadRate,
                      analyzer.blockInputLength(), audio.data());
@@ -501,7 +501,7 @@ void Cache::collectResults()
         --inFlight;
 
         // Queued under an older generation (a clear, span move or Resolution change since),
-        // or for a block no longer in the song: it describes something nobody wants.
+        // or for a block no longer in the song: its result is obsolete.
         if (r.gen != jobGen || ! span.contains (r.block))
             continue;
 

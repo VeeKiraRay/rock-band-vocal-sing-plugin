@@ -8,7 +8,7 @@
 #include <initializer_list>
 #include <vector>
 
-// Chart check against the spectrogram — does the stem have each charted note's pitch?
+// Chart check against the spectrogram - does the stem have each charted note's pitch?
 //
 // A second opinion beside the pitch detector, read off the spectrogram overlay's stored
 // columns (Spectrogram.h: quantised dB per 25-cent pitch row over MIDI 35..85, a column every
@@ -53,8 +53,7 @@
 // Works on every Resolution, best on Combined or Pitch & harmonies. Note timing's 64 ms window
 // cannot separate the semitones of the lowest octave, below about MIDI 49.
 //
-// Pure and JUCE-free, header-only; tested with synthesized columns and through the real
-// analyzer, over every pitch of the vocal band (tests/SpectrogramChartCheckTests.cpp).
+// Header-only and JUCE-free.
 
 namespace rbspeccheck
 {

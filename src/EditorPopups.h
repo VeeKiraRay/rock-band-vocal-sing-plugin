@@ -8,7 +8,7 @@
 // ─── Renderer setting ─────────────────────────────────────────────────────────
 // The renderer lives in two encodings: the Settings combo item IDs (1/2/3) and the
 // processor's persisted savedRenderer (0 = CPU, 2 = GL-persist). These helpers are
-// the only place the mapping exists. Invariant: GLSession is NEVER persisted —
+// the only place the mapping exists. Invariant: GLSession is NEVER persisted -
 // savedRenderer's legal domain is {0, 2}, so a session-only GL choice deliberately
 // reverts to CPU on the next editor open - which is what "session only" promises.
 
@@ -40,13 +40,12 @@ inline Renderer rendererFromState (bool glAttached, int savedRenderer)
 }
 
 // ─── Settings Popup ───────────────────────────────────────────────────────────
-// Launched as a CalloutBox when the user clicks "⚙ Settings". Owns all the
-// "configure-once" controls that were formerly in the always-visible panel.
+// Opened as a CallOutBox by the Settings button: the configure-once controls.
 
-// Layout constants shared by SettingsPanel::resized() and its height calculation,
-// so the panel height can't drift from the row layout (2026-07 code review, 2.4). File
-// scope (not class members) because MSVC won't evaluate an in-class-defined
-// constexpr function inside a static data member initializer.
+// Layout constants shared by SettingsPanel::resized() and its height calculation, so the
+// panel height cannot drift from the row layout. File scope (not class members) because
+// MSVC won't evaluate an in-class-defined constexpr function inside a static data member
+// initializer.
 namespace settingsLayout
 {
     constexpr int kPad    = 14;
@@ -62,16 +61,13 @@ namespace settingsLayout
     constexpr int sectionH (int rows) { return kHdrH + kHdrGap + rows * (kRowH + kRowGap); }
 }
 
-// Styling shared by the Settings and Advanced popups. A base class rather than free
-// functions purely so the call sites do not change: both panels build rows the same way,
-// and the point of sharing is that they cannot drift apart visually.
+// Styling shared by every popup, so they build rows the same way and cannot drift apart
+// visually.
 class PanelBase : public juce::Component
 {
 public:
-    // Both popups paint their own opaque background. Without it the CallOutBox draws its
-    // own lighter, rounded backdrop instead and the panel looks like a different plugin —
-    // which is what happened to the Advanced panel before this moved here from
-    // SettingsPanel (2026-08-28).
+    // An opaque background. Without it the CallOutBox draws its own lighter, rounded
+    // backdrop and the panel looks like a different plugin.
     void paint (juce::Graphics& g) override
     {
         g.fillAll (juce::Colour (0xff1e1e1e));
@@ -106,17 +102,13 @@ protected:
         addAndMakeVisible (btn);
     }
 
-    // An IncDecButtons value stepper — the shape every numeric row in both popups uses.
+    // An IncDecButtons value stepper, the shape of every numeric row in the popups.
     //
-    // THE TOOLTIP MUST BE SET FIRST. A slider is not one component: setSliderStyle and
-    // setTextBoxStyle each recreate the value box and the +/- buttons as child components
-    // and copy the slider's tooltip *as it is at that moment*
-    // (juce::Slider::Pimpl::lookAndFeelChanged). Setting it afterwards leaves those three
-    // children with an empty tooltip — and on an IncDecButtons stepper they cover the
-    // whole control, so the mouse never touches the slider body that has the text. The
-    // tooltip then only appeared on the row's Label, which is what gave it away
-    // (found 2026-08-29). Ordering it here rather than at each call site means a row added
-    // later cannot reintroduce it; any further recreation re-copies the tooltip correctly.
+    // THE TOOLTIP MUST BE SET FIRST. setSliderStyle and setTextBoxStyle recreate the value
+    // box and the +/- buttons as child components and copy the slider's tooltip as it is at
+    // that moment (juce::Slider::Pimpl::lookAndFeelChanged). Set afterwards, those children
+    // have none, and on a stepper they cover the whole control, so the tooltip would show
+    // only on the row's Label. Ordering it here keeps every row right.
     void setupStepper (juce::Slider& s, double lo, double hi, double interval,
                        const juce::String& suffix, const juce::String& tip)
     {
@@ -130,11 +122,10 @@ protected:
     }
 
     // The mouse wheel scrolls the panel, never a value. A juce::Slider takes the wheel by
-    // default, so scrolling a tall panel changed whichever row passed under the cursor -
-    // and a change that resizes or repaints the editor (Lyrics Size, Note Speed) closed
-    // the popup mid-scroll. A slider with the wheel off forwards it to its parent, which
-    // is the SettingsScroller viewport. Combos already default to off; it is set anyway so
-    // a JUCE default change cannot bring the problem back.
+    // default, which would change whichever row passes under the cursor, and a change that
+    // resizes the editor (Lyrics Size, Note Speed) closes the popup mid-scroll. With the
+    // wheel off a slider forwards it to its parent, the SettingsScroller viewport. Combos
+    // default to off already; it is set on them anyway, in case that default changes.
     static void noWheel (juce::Slider& s)   { s.setScrollWheelEnabled (false); }
     static void noWheel (juce::ComboBox& c) { c.setScrollWheelEnabled (false); }
 
@@ -432,7 +423,7 @@ public:
             this->cbs.setOctaveThresh ((int) octThreshSlider.getValue());
         };
 
-        // The one slider that isn't a stepper, so it can't use setupStepper — but the
+        // The one slider that isn't a stepper, so it can't use setupStepper - but the
         // tooltip still has to be set before setTextBoxStyle, or its value box (a child
         // component, like a stepper's) is created without one. See setupStepper.
         setupLabel (gateLabel, "Mic Gate", kTipGate);
@@ -594,10 +585,9 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsPanel)
 };
 
-// Wraps a settings popup in a vertical-scroll viewport sized to the space the editor
-// can offer: when the panel fits, this renders identically to the bare panel (no
-// scrollbar, same size); when it doesn't (small window, or the panel outgrew the
-// default height as settings rows were added), it scrolls instead of clipping.
+// Wraps a popup in a vertical-scroll viewport sized to the space the editor can offer.
+// A panel that fits renders exactly as the bare panel (no scrollbar, same size); a taller
+// one, or any panel in a small window, scrolls instead of clipping.
 class SettingsScroller : public juce::Component
 {
 public:
@@ -628,7 +618,7 @@ private:
 // the Settings panel's height is a hand-maintained row count that four more rows would
 // push into permanent scrolling.
 //
-// Unlike SettingsPanel this needs no Callbacks struct — every value it edits lives on the
+// Unlike SettingsPanel this needs no Callbacks struct - every value it edits lives on the
 // processor as an atomic, so it reads and writes them directly.
 
 class AdvancedPanel : public PanelBase
@@ -812,13 +802,12 @@ private:
 };
 
 // ─── Actions Popup ────────────────────────────────────────────────────────────
-// The three-step take workflow — read the stem, sweep it into a take, write the take
-// out as MIDI. Grouped here because they are one chain (README: "load the stem, press
-// Analyse, press Save take"), and kept out of Advanced because that panel is expert
-// tuning behind a master switch and would imply it gates these too.
+// The take workflow - read the stem, sweep it into a take, write the take out as MIDI -
+// plus NOTE EDITING (Allow edits, Align to audio). Kept out of Advanced, whose master
+// switch would imply it gates these too.
 //
 // Everything the panel shows is *derived* state that moves without the user touching
-// this panel — the transport starts, a sweep advances, a sung pass fills the trail — so
+// this panel - the transport starts, a sweep advances, a sung pass fills the trail - so
 // rather than have the editor push updates into a popup the user can dismiss at any
 // moment, the panel polls the editor through getState on a timer and owns no back
 // pointer. 10 Hz matches the editor's own REAPER poll gate closely enough that a button
@@ -911,7 +900,7 @@ public:
         addAndMakeVisible (saveBtn);
 
         // Its own section, below the take chain: it is a mode rather than a step in that
-        // workflow, and a set-once one — which is why it lives in here at all instead of
+        // workflow, and a set-once one - which is why it lives in here at all instead of
         // taking a permanent slot on the controls row.
         static const juce::String kTipEdit =
             "Drag a note bar up/down on the highway to change its pitch. Off: clicking "
@@ -1036,7 +1025,7 @@ private:
 // ─── Spectrogram popup ────────────────────────────────────────────────────────
 // The heatmap's switch, what it is doing, and Regenerate. It polls the editor like the
 // Actions popup and for the same reason: everything it shows moves without the user
-// touching it — a build advancing, an audio edit marking the heatmap out of date.
+// touching it - a build advancing, an audio edit marking the heatmap out of date.
 //
 // The switch is session-only: the heatmap is rebuilt from the audio each session, so a
 // remembered "on" would start a build every time the project opened.
@@ -1252,8 +1241,8 @@ public:
     ~SpectrogramPanel() override = default;
 
     static constexpr int kW = 340;
-    // Two lines of the 15 pt status text plus the Label's border: every message is written to
-    // fit in two (it was 2 rows = room for three, which left a hole under "Ready.").
+    // Two lines of the 15 pt status text plus the Label's border: every message is written
+    // to fit in two.
     static constexpr int kStatusH = 40;
     // Header + a 2-line note + the three switches + a 2-line status + Regenerate, then the
     // TUNING section (Resolution, Brightness, Contrast, Palette, Pitch range, Restore), padded.

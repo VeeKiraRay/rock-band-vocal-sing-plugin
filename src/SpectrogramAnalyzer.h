@@ -9,15 +9,15 @@
 #include <optional>
 #include <vector>
 
-// Spectrogram overlay — the analysis side. Analyzer turns a stretch of audio into columns of
+// Spectrogram overlay - the analysis side. Analyzer turns a stretch of audio into columns of
 // pitch-row levels; Cache holds those columns for the whole song and decides what to analyse
 // next. The rules both lean on (grid, remaps, quantisation, block order) live in the pure
 // Spectrogram.h.
 //
-// Not JUCE-free (juce::dsp::FFT does the transform) but editor-free, so all of it is tested
-// with synthesized audio and the fake REAPER API. The Cache is message thread only, like
-// every other REAPER API use in this project; its transforms run on a worker thread of its
-// own, which never touches the API (see Cache::build).
+// Not JUCE-free (juce::dsp::FFT does the transform) but editor-free: it needs only audio
+// and a REAPER API, which may be a fake one. The Cache is message thread only, like every
+// other REAPER API use in this project; its transforms run on a worker thread of its own,
+// which never touches the API (see Cache::build).
 
 namespace rbspec
 {
@@ -37,7 +37,7 @@ public:
     // A block's columns all read one contiguous stretch of audio at kReadRate: from half a
     // window before the block's first column centre to half a window after its last. Column
     // c's window then starts c * kHopSamples into it, and is centred on columnTime of that
-    // column, i.e. on its own project time — raw, like every chart note it is drawn beside.
+    // column, i.e. on its own project time - raw, like every chart note it is drawn beside.
     int    blockInputLength() const noexcept { return (kColumnsPerBlock - 1) * kHopSamples + win; }
     double blockInputStart (int block) const noexcept
     {
@@ -77,14 +77,14 @@ private:
 // It owns its own AudioReader rather than sharing the stem tools' one: their lifecycles
 // differ (that reader closes with Stem readout), and the reader stays open alongside the
 // blocks, together with the fingerprint of the audio they came from, so that validate() can
-// tell on any later poll — the FX window closed and reopened in between — whether that audio
+// tell on any later poll - the FX window closed and reopened in between - whether that audio
 // has changed.
 class Cache
 {
 public:
     // Where the transforms run. Background is the plugin's: a worker thread, so a build does
     // not take REAPER's UI thread from it. Inline analyses each block where it is read, which
-    // makes a build synchronous and deterministic — what the unit tests drive — and is also
+    // makes a build synchronous and deterministic - what the unit tests drive - and is also
     // the fallback if the worker thread will not start.
     enum class Threading { Background, Inline };
 
@@ -125,15 +125,14 @@ public:
     //
     // What counts as an audio edit is the items' fingerprint (rbspec::fingerprintChunk)
     // moving away from the one taken when the blocks were started. Not the accessor's own
-    // report, which was measured in REAPER to fire on item selection too. The fingerprint is
-    // compared on every poll rather than only when the accessor reports: a drag reports at
-    // its start and again when the handle is released and the edit commits, so the release
-    // report would catch each edit tried — but reading one small chunk per item is cheap, and
-    // checking every poll does not rely on every way of editing (scripts, actions, typed
-    // values) reporting at all. The report is the fallback when the chunks cannot be read
-    // (GetItemStateChunk missing or failing).
+    // report, which also fires on item selection. The fingerprint is compared on every poll
+    // rather than only when the accessor reports: a drag reports at its start and again
+    // when the edit commits, which would catch each edit, but reading one small chunk per
+    // item is cheap, and checking every poll does not rely on every way of editing
+    // (scripts, actions, typed values) reporting at all. The report is the fallback when
+    // the chunks cannot be read (GetItemStateChunk missing or failing).
     //
-    // Stale is a latch: an undo that restores the audio leaves it set, by decision — cheaper
+    // Stale is a latch: an undo that restores the audio leaves it set, by decision - cheaper
     // to regenerate once than to trust that every way back is detected. The one exception is
     // a cache with nothing built and nothing on its way: there is no heatmap to protect, so
     // an audio change simply starts it over - a MIDI-only track gaining its first audio item
@@ -158,16 +157,16 @@ public:
     Resolution resolution() const noexcept { return analyzer.resolution(); }
 
     // Once per frame. First installs every block the worker has finished; then, while the
-    // worker has room (kMaxInFlight), reads the audio for the next block nextBlockToBuild picks
-    // — on screen first — and queues it, until budgetSec of wall time is spent or maxBlocks
+    // worker has room (kMaxInFlight), reads the audio for the next block nextBlockToBuild picks -
+    // on screen first - and queues it, until budgetSec of wall time is spent or maxBlocks
     // are started. Returns how many were started; none while stale, though blocks already in
     // flight are still installed.
     //
     // Only the reads happen here, because the REAPER API is message-thread only; the
     // transforms run on the worker (~1.6 s of a 4-minute song's ~2.3 s build: the transforms
     // benchmarked, the reads inferred from the in-REAPER timings). Doing both here inside a
-    // per-frame budget stalled REAPER for the length of a build — 15 ms of every frame is most
-    // of the frame, whatever the renderer — so the budget now bounds accessor reads alone.
+    // per-frame budget stalled REAPER for the length of a build - 15 ms of every frame is most
+    // of the frame, whatever the renderer - so the budget now bounds accessor reads alone.
     // Inline does both here, a whole block at a time.
     int build (BlockRange visible, double playheadSec, double budgetSec, int maxBlocks = INT_MAX);
 
@@ -186,8 +185,8 @@ public:
     // span change, going stale. The renderer re-reads columns when it moves.
     std::uint32_t version() const noexcept { return ver; }
 
-    // Bumped only by changes that can take analysed blocks away — a clear, a span change,
-    // detach — and not by a block completing. The renderer redraws every column when this
+    // Bumped only by changes that can take analysed blocks away - a clear, a span change,
+    // detach - and not by a block completing. The renderer redraws every column when this
     // moves, but only the columns still waiting on a block when version() alone does.
     std::uint32_t layoutVersion() const noexcept { return layoutVer; }
 

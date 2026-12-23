@@ -2,13 +2,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-// rbstem::AudioReader — the offline stem source (planned stem-analyzer work, P2).
+// rbstem::AudioReader - the offline stem source (planned stem-analyzer work, P2).
 //
 // What these can and cannot cover is worth being explicit about. REAPER is not present in
 // a unit-test run, so the function-pointer *signatures* cannot be checked here at all: a
 // wrong name resolves to nullptr and canAnalyzeOffline() catches it, but a wrong signature
 // is caught by nothing short of running inside REAPER. What is covered is everything this
-// class decides on its own — the null-guards that keep an older REAPER from crashing, the
+// class decides on its own - the null-guards that keep an older REAPER from crashing, the
 // accessor lifetime, and the double-to-float read path, which is where a silent bug would
 // otherwise hide.
 
@@ -82,7 +82,7 @@ TEST_CASE ("stem reader: canAnalyzeOffline needs the whole set", "[stem]")
     REQUIRE (api.canAnalyzeOffline());
 
     // An older REAPER can resolve some of the set and not the rest, which is the case the
-    // gate exists for — any one missing must disable the whole feature.
+    // gate exists for - any one missing must disable the whole feature.
     auto partial = workingApi();
     partial.GetAudioAccessorSamples = nullptr;
     REQUIRE (partial.canAnalyzeOffline() == false);
@@ -201,7 +201,7 @@ TEST_CASE ("stem reader: a gap between items reads as silence, not stale audio",
 
     // Now a range with no audio. REAPER returns 0 and leaves the buffer alone, so without
     // the pre-zeroing the previous block would be handed to the detector as if it were
-    // real audio at this position — which the take export would then chart.
+    // real audio at this position - which the take export would then chart.
     fake::hasAudio = false;
     REQUIRE (reader.readMono (7.0, 48000.0, 4, dest) == false);
     for (float v : dest)

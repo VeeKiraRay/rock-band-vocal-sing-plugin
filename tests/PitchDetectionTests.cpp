@@ -10,7 +10,7 @@ namespace
 {
     // Feeds numBlocks blocks of blockSize samples of a continuous-phase sine through
     // processBlock. Detection analyses a 768-sample window of the ~24 kHz decimated
-    // stream every 256-sample hop, and decimFactor scales with the host rate — so
+    // stream every 256-sample hop, and decimFactor scales with the host rate - so
     // the default block count scales too: 9 blocks of 512 samples per 48 kHz = 2304
     // internal samples = the initial window fill plus exactly six hops, so
     // follow-up feeds (silence, a new tone) start on a hop boundary.
@@ -48,7 +48,7 @@ namespace
 
     // A bare AudioProcessor under test has no host-supplied play head, so
     // currentPlaybackTime (and therefore each HopSample's timestamp) never
-    // advances — every processBlock call would report the same frozen time. This
+    // advances - every processBlock call would report the same frozen time. This
     // fake play head advances in step with fed audio so hop-queue tests see
     // realistic, monotonically increasing timestamps across block boundaries.
     struct FakePlayHead : public juce::AudioPlayHead
@@ -134,7 +134,7 @@ TEST_CASE ("pitch: 440 Hz sine at 44.1 kHz still detects MIDI 69 (sample-rate in
 TEST_CASE ("pitch: 32 kHz host runs undecimated and still detects MIDI 57", "[pitch]")
 {
     // Newly reachable since the internal rate moved to 24 kHz: lround(32000/24000) = 1,
-    // so a 32 kHz host is the decimFactor == 1 path — detectRate 32000, maxLag 533.
+    // so a 32 kHz host is the decimFactor == 1 path - detectRate 32000, maxLag 533.
     // That is the case kMaxLagBuf (640) and kFftSize (768 + 533 = 1301) are sized
     // against, and nothing else in the suite exercises it. Under the old 16 kHz target
     // this rate decimated by 2 and never hit the undecimated path at all.
@@ -154,7 +154,7 @@ TEST_CASE ("pitch: overlapping windows re-estimate every hop during a glide", "[
     // One hop = 256 internal samples × 2 decimation = 512 host samples (~11 ms).
     // Glide 440 → 494 Hz with continuous phase over 10 hops and count how many hops
     // publish a fresh estimate: the overlapping engine re-analyses every hop, so
-    // nearly all of them must update — a non-overlapping 768-sample window could
+    // nearly all of them must update - a non-overlapping 768-sample window could
     // only have produced ~5 estimates over the same 7680 host samples. (A hard
     // tone *switch* is deliberately not asserted here: a window mixing two tones
     // legitimately correlates best at a near-common period, so MPM's output on the
@@ -182,14 +182,14 @@ TEST_CASE ("pitch: overlapping windows re-estimate every hop during a glide", "[
     }
 
     REQUIRE (updates >= 6);
-    // The final window averages the glide's last stretch — a loose 3% is enough.
+    // The final window averages the glide's last stretch - a loose 3% is enough.
     REQUIRE (proc.currentFrequency.load() == Catch::Approx (494.0f).epsilon (0.03));
 }
 
 TEST_CASE ("pitch: fractional MIDI pitch is published before rounding (c1)", "[pitch]")
 {
     RBVocalSingAudioProcessor proc;
-    proc.pitchMethod.store (2);   // MPM — the algorithm the editor fixes at startup
+    proc.pitchMethod.store (2);   // MPM - the algorithm the editor fixes at startup
     // 450 Hz sits between semitones: 69 + 12*log2(450/440) ≈ 69.389.
     feedSine (proc, 48000.0, 450.0f, 0.5f);
 
@@ -202,7 +202,7 @@ TEST_CASE ("pitch: loud unpitched noise is rejected by the clarity gate (c5)", "
     RBVocalSingAudioProcessor proc;
     proc.prepareToPlay (48000.0, 512);
     juce::MidiBuffer midi;
-    juce::Random rng (12345);   // fixed seed — deterministic noise
+    juce::Random rng (12345);   // fixed seed - deterministic noise
 
     for (int b = 0; b < 12; ++b)
     {
@@ -216,7 +216,7 @@ TEST_CASE ("pitch: loud unpitched noise is rejected by the clarity gate (c5)", "
         proc.processBlock (buffer, midi);
     }
 
-    // RMS ≈ 0.35, far above the energy gate — before the clarity gate this could
+    // RMS ≈ 0.35, far above the energy gate - before the clarity gate this could
     // publish garbage pitches (the "breath / ssss" failure mode).
     REQUIRE (proc.currentMidiNote.load() == -1);
     REQUIRE (proc.currentClarity.load() < 0.8f);
@@ -266,7 +266,7 @@ TEST_CASE ("pitch: hold-decay keeps the note through kPitchHoldCycles then reset
 
     // Feed silence until the hold expires, then assert how long it lasted in *real
     // time*. kPitchHoldCycles is specified as ≈260 ms, not as a hop count, and the hop
-    // cadence moves whenever detectRate does — so asserting milliseconds keeps this
+    // cadence moves whenever detectRate does - so asserting milliseconds keeps this
     // test meaningful across internal-rate changes instead of needing its arithmetic
     // re-derived each time (it did, twice, before this was rewritten).
     //
@@ -302,7 +302,7 @@ TEST_CASE ("pitch: prepareToPlay clears a stale partial accumulation (2026-07 co
     RBVocalSingAudioProcessor proc;
 
     // Leave 512 decimated samples of a 110 Hz sine sitting in the accumulator
-    // (2 blocks × 512 host ÷ 2 decimation) — under the 768-sample window, so no
+    // (2 blocks × 512 host ÷ 2 decimation) - under the 768-sample window, so no
     // detection fires and a stale fill would survive.
     feedSine (proc, 48000.0, 110.0f, 0.5f, 512, 2);
     REQUIRE (proc.currentMidiNote.load() == -1);
@@ -319,13 +319,13 @@ TEST_CASE ("pitch: prepareToPlay clears a stale partial accumulation (2026-07 co
 TEST_CASE ("pitch: 192 kHz, 110 Hz sine detects MIDI 45 (2026-07 code review, 1.2)", "[pitch]")
 {
     RBVocalSingAudioProcessor proc;
-    proc.pitchMethod.store (0);   // Autocorrelation — the fallback whose guard this covers
+    proc.pitchMethod.store (0);   // Autocorrelation - the fallback whose guard this covers
     feedSine (proc, 192000.0, 110.0f, 0.5f);
 
     // Detection runs on the fixed ~24 kHz decimated stream (192 kHz ÷ 8), so this
     // fallback's window guard holds at any host rate by construction. The 2% frequency
     // tolerance reflects its integer-lag resolution (~0.7% per lag step at 110 Hz, ±1 lag
-    // of bias) — the rounded MIDI note is the regression guard here. It also covers the
+    // of bias) - the rounded MIDI note is the regression guard here. It also covers the
     // mean-vs-sum normalisation: without it the shrinking overlap biases this detector
     // toward short lags and it pins on minLag (MIDI 87).
     REQUIRE (proc.currentMidiNote.load() == 45);
@@ -335,11 +335,11 @@ TEST_CASE ("pitch: 192 kHz, 110 Hz sine detects MIDI 45 (2026-07 code review, 1.
 TEST_CASE ("pitch: 192 kHz, 110 Hz sine with MPM (production algorithm) detects MIDI 45", "[pitch]")
 {
     RBVocalSingAudioProcessor proc;
-    proc.pitchMethod.store (2);   // MPM — the algorithm the editor fixes at startup
+    proc.pitchMethod.store (2);   // MPM - the algorithm the editor fixes at startup
     feedSine (proc, 192000.0, 110.0f, 0.5f);
 
     // At the fixed ~24 kHz internal rate the 60 Hz floor needs lag ≤ 400, well inside
-    // kMaxLagBuf at every host rate — MPM's clamp can't raise the detection floor.
+    // kMaxLagBuf at every host rate - MPM's clamp can't raise the detection floor.
     REQUIRE (proc.currentMidiNote.load() == 45);
     REQUIRE (proc.currentFrequency.load() == Catch::Approx (110.0f).epsilon (0.01));
 }
@@ -350,16 +350,16 @@ TEST_CASE ("pitch: 192 kHz, 110 Hz sine with MPM (production algorithm) detects 
 
 namespace
 {
-    // A sawtooth whose every second period is attenuated — the synthetic form of the
+    // A sawtooth whose every second period is attenuated - the synthetic form of the
     // reported failure. NSDF normalises by the energy of both halves, so alternating by a
-    // factor `atten` lands nsdf(T) near 2a/(1+a^2) — which is both how badly the detector
+    // factor `atten` lands nsdf(T) near 2a/(1+a^2) - which is both how badly the detector
     // fails and roughly what the rival ratio comes out at:
     //
     //   0.7 -> ~0.94   above MPM's 0.93 key threshold: detects correctly, nothing to catch
     //   0.6 -> ~0.88   error occurs, and a threshold at or below 0.88 sees it
     //   0.5 -> ~0.80   error occurs, and a threshold above 0.80 misses it entirely
     //
-    // The 0.5 case is the shape of the miss a user hit on real material — see the
+    // The 0.5 case is the shape of the miss a user hit on real material - see the
     // threshold tests below. Measured either side of this in tests/NsdfPeakTests.cpp.
     //
     // Returns the sample index to continue from, so a caller can feed several stretches
@@ -409,11 +409,11 @@ TEST_CASE ("octave guard: off reports the octave-low pitch and no rival evidence
 {
     RBVocalSingAudioProcessor proc;
     proc.pitchMethod.store (2);
-    // octaveGuard defaults to 0 — this is the pre-guard detector, asserted unchanged.
+    // octaveGuard defaults to 0 - this is the pre-guard detector, asserted unchanged.
     feedAlternatingSaw (proc, 48000.0, kGuardTestHz);
 
     INFO ("reported " << proc.currentFrequency.load() << " Hz");
-    REQUIRE (proc.currentMidiNote.load() == 48);            // C3 — an octave below C4
+    REQUIRE (proc.currentMidiNote.load() == 48);            // C3 - an octave below C4
     REQUIRE (proc.currentOctaveRatio.load() == 0.0f);       // search never ran
 }
 
@@ -438,7 +438,7 @@ TEST_CASE ("octave guard: a brief rival is evidence but not a decision", "[pitch
     // it as evidence) but never colour the highway or move the pitch.
     RBVocalSingAudioProcessor proc;
     proc.pitchMethod.store (2);
-    proc.octaveGuard.store (2);   // Correct — the mode where a false positive does damage
+    proc.octaveGuard.store (2);   // Correct - the mode where a false positive does damage
 
     // Two blocks past the window fill is ~4 hops of ambiguous audio, under the run length.
     feedAlternatingSaw (proc, 48000.0, kGuardTestHz, 5);
@@ -453,7 +453,7 @@ TEST_CASE ("octave guard: a brief rival is evidence but not a decision", "[pitch
 TEST_CASE ("octave guard: a threshold above the evidence misses a real error", "[pitch][octave]")
 {
     // The miss a user reported on real material, reproduced. At 0.5 attenuation the octave
-    // error genuinely happens and the rival is measured at ~0.80 — but the original 0.85
+    // error genuinely happens and the rival is measured at ~0.80 - but the original 0.85
     // threshold rejected it, so the highway showed a dim number and no warning.
     //
     // This is not a bug in the measurement, it is the threshold being set near the ceiling:
@@ -462,7 +462,7 @@ TEST_CASE ("octave guard: a threshold above the evidence misses a real error", "
     // ~0.93. A threshold of 0.85 therefore only ever catches the mildest damping.
     RBVocalSingAudioProcessor proc;
     proc.pitchMethod.store (2);
-    proc.octaveGuard.store (2);            // Correct — so a miss means no correction either
+    proc.octaveGuard.store (2);            // Correct - so a miss means no correction either
     proc.octaveThreshold.store (0.85f);    // the original constant
     feedAlternatingSaw (proc, 48000.0, kGuardTestHz, 12, 512, true, 0, 0.5f);
 
@@ -507,7 +507,7 @@ TEST_CASE ("octave guard: the threshold does not make a clean tone suspect", "[p
 TEST_CASE ("octave guard: silence breaks a run instead of bridging it", "[pitch][octave]")
 {
     // Two short ambiguous stretches either side of a gap must not add up to a confirmed
-    // run — otherwise a rival could accumulate across a whole phrase of unrelated notes.
+    // run - otherwise a rival could accumulate across a whole phrase of unrelated notes.
     RBVocalSingAudioProcessor proc;
     proc.pitchMethod.store (2);
     proc.octaveGuard.store (1);
@@ -516,7 +516,7 @@ TEST_CASE ("octave guard: silence breaks a run instead of bridging it", "[pitch]
     int at = 0;
     for (int pass = 0; pass < 2; ++pass)
     {
-        // prepare only on the first pass — re-preparing would clear the run counter and
+        // prepare only on the first pass - re-preparing would clear the run counter and
         // make this test pass for the wrong reason.
         at = feedAlternatingSaw (proc, 48000.0, kGuardTestHz, 5, 512, pass == 0, at);
         for (int b = 0; b < 30; ++b)                           // silence, past the hold
@@ -547,7 +547,7 @@ TEST_CASE ("octave guard: correct reports the true octave", "[pitch][octave]")
 
 TEST_CASE ("octave guard: a clean tone is left alone in every mode", "[pitch][octave]")
 {
-    // The guard must not manufacture corrections on input that was never ambiguous —
+    // The guard must not manufacture corrections on input that was never ambiguous -
     // this is the false-positive check that matters most in Correct mode.
     for (int mode : { 0, 1, 2 })
     {
@@ -565,7 +565,7 @@ TEST_CASE ("octave guard: a clean tone is left alone in every mode", "[pitch][oc
 TEST_CASE ("octave guard: the rival evidence rides the hop queue", "[pitch][octave][hopqueue]")
 {
     // The stats chip and the trail colouring read per-hop values, not the atomic, so the
-    // ratio has to survive the queue — otherwise the pinned marker and the badge disagree.
+    // ratio has to survive the queue - otherwise the pinned marker and the badge disagree.
     RBVocalSingAudioProcessor proc;
     proc.pitchMethod.store (2);
     proc.octaveGuard.store (1);
@@ -627,7 +627,7 @@ TEST_CASE ("hop queue: overflow drops newest without corrupting the drain (UI-st
     juce::MidiBuffer midi;
 
     // Comfortably more than kHopQueueCapacity hops' worth of audio, never drained in
-    // between — simulates a stalled UI thread. Must not crash or corrupt the queue.
+    // between - simulates a stalled UI thread. Must not crash or corrupt the queue.
     int sampleIndex = 0;
     for (int b = 0; b < 200; ++b)
     {
@@ -645,7 +645,7 @@ TEST_CASE ("hop queue: overflow drops newest without corrupting the drain (UI-st
     }
 
     // AbstractFifo reserves one slot to disambiguate full from empty, so the usable
-    // capacity is one less than kHopQueueCapacity — assert a tight bound (not the
+    // capacity is one less than kHopQueueCapacity - assert a tight bound (not the
     // exact number) so this doesn't over-specify that implementation detail.
     RBVocalSingAudioProcessor::HopSample buf[RBVocalSingAudioProcessor::kHopQueueCapacity];
     const int n = proc.drainHopSamples (buf, RBVocalSingAudioProcessor::kHopQueueCapacity);

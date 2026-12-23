@@ -14,9 +14,8 @@
 .idea/
 *.user
 
-# Local working context: notes for working on this machine, not part of the project.
-# CLAUDE.md was tracked until 2026-12 and stays in history up to then.
-/CLAUDE.md
+# Local working context
+CLAUDE.md
 CLAUDE.local.md
 
 # OS cruft

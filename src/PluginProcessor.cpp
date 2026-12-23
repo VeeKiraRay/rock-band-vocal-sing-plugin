@@ -26,9 +26,9 @@ JUCE_END_IGNORE_WARNINGS_MSVC
 // a degenerate host rate can't produce an unstable filter.
 void RBVocalSingAudioProcessor::prepareToPlay (double sampleRate, int)
 {
-    // Every front-end decision — decimation factor, filter design, and clearing the
+    // Every front-end decision - decimation factor, filter design, and clearing the
     // partial accumulation so stale samples cannot bleed across a stop/start or a
-    // sample-rate change — belongs to the detector now.
+    // sample-rate change - belongs to the detector now.
     detector.prepare (sampleRate);
     hostSampleRate = sampleRate;
 
@@ -46,7 +46,7 @@ void RBVocalSingAudioProcessor::pushHopSample (double time, float midiFloat, boo
     hopFifo.prepareToWrite (1, start1, size1, start2, size2);
     if (size1 > 0)
         hopBuffer[(size_t) start1] = { time, midiFloat, voiced, octaveRatio, octaveDoubt };
-    // size1 == 0 means the fifo is full (UI thread stalled) — drop this sample.
+    // size1 == 0 means the fifo is full (UI thread stalled) - drop this sample.
     hopFifo.finishedWrite (size1);
 }
 
@@ -72,7 +72,7 @@ void RBVocalSingAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         return;
 
     // Audio-thread cost instrumentation (RB_PITCH_PROFILE). Two timer reads per block
-    // plus one per detection (~62/s) — QueryPerformanceCounter, tens of ns, no syscall
+    // plus one per detection (~62/s) - QueryPerformanceCounter, tens of ns, no syscall
     // and no allocation. Compiled out entirely by default.
 #if RB_PITCH_PROFILE
     const juce::int64 profBlockStart = juce::Time::getHighResolutionTicks();
@@ -102,7 +102,7 @@ void RBVocalSingAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // Snapshot the settings atomics into the detector once per block rather than once per
     // hop. A settings change is a user action at UI rate, so at most one block (~10 ms)
-    // separates the two — and it keeps the detector free of atomics, which is what lets a
+    // separates the two - and it keeps the detector free of atomics, which is what lets a
     // second instance run at a different sensitivity.
     detector.setParams (detectorParams());
 
@@ -113,7 +113,7 @@ void RBVocalSingAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // A hop's window *ends* at the sample that triggered it, so its estimate describes
     // audio centred half a window earlier. Filing it at the trailing edge dated every
-    // detection ~16 ms late, which showed up as a pitch trail — and an exported take —
+    // detection ~16 ms late, which showed up as a pitch trail - and an exported take -
     // lagging the audio it came from. Anchor at the window centre instead. This removes
     // the geometric half of the analysis delay; the rest (how much of the window the new
     // content must fill before the NSDF locks onto it) is inherent to the method and
@@ -131,15 +131,11 @@ void RBVocalSingAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
 #if RB_PITCH_PROFILE
         {
-            // Times the whole hop-completing pushSample call, so it now includes one
-            // sample of front-end filtering on top of the analysis it used to measure —
-            // tens of nanoseconds against a figure in the hundreds of microseconds.
-            //
-            // Note the clock is now read once per *sample* rather than once per hop,
-            // because whether a hop completed is only known after the call. That costs
-            // ~512 extra timer reads per block, which lands in profBlockLoad below at
-            // roughly 0.1% of the deadline — immaterial, but it is a floor under that
-            // number that did not exist before. RB_PITCH_PROFILE is off by default.
+            // Times the whole hop-completing pushSample call: the analysis plus one sample
+            // of front-end filtering (tens of nanoseconds against hundreds of
+            // microseconds). The clock is read once per sample, since whether a hop
+            // completed is only known after the call: ~512 timer reads per block, about
+            // 0.1% of the deadline in profBlockLoad. RB_PITCH_PROFILE is off by default.
             const double ms = (juce::Time::getHighResolutionTicks() - profDetStart) * 1000.0
                                   / (double) juce::Time::getHighResolutionTicksPerSecond();
             profDetectMs.store (0.9 * profDetectMs.load (std::memory_order_relaxed) + 0.1 * ms,
@@ -157,7 +153,7 @@ void RBVocalSingAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         currentMidiNote   .store (det.midiNote,    std::memory_order_relaxed);
 
         // Publish this hop's result (voiced, held, or silent) so the UI thread can see
-        // every estimate instead of point-sampling the latest atomics once per frame —
+        // every estimate instead of point-sampling the latest atomics once per frame -
         // see the HopSample comment in the header.
         // Clamped so a hop near the very start of a project can't be dated before it.
         // Several hops can share the clamped value there; consumers already tolerate
@@ -193,7 +189,7 @@ rbpitch::DetectorParams RBVocalSingAudioProcessor::detectorParams() const
     p.octaveGuard     = octaveGuard.load     (std::memory_order_relaxed);
     p.octaveThreshold = octaveThreshold.load (std::memory_order_relaxed);
 
-    // The Mic gate applies to every source, tuning or no tuning — it is the one volume
+    // The Mic gate applies to every source, tuning or no tuning - it is the one volume
     // control the user already knows, and duplicating it in the Advanced panel would be
     // two controls for one value.
     p.gateThreshold = gateThreshold.load (std::memory_order_relaxed);
@@ -249,7 +245,7 @@ void RBVocalSingAudioProcessor::Vst3Ext::setIHostApplication (Steinberg::FUnknow
 
         // Keep the interface (queryInterface add-ref'd it; released in the processor
         // destructor): the plugin's parent track is queried on demand via
-        // getReaperParent(1) — during instantiation the FX may not yet be attached to
+        // getReaperParent(1) - during instantiation the FX may not yet be attached to
         // its track, so capturing the track here can come back null.
         if (proc.reaperHost != nullptr)
             proc.reaperHost->release();
@@ -330,7 +326,7 @@ void RBVocalSingAudioProcessor::setStateInformation (const void* data, int size)
     savedInputOffsetMs   =        (int)    state.getProperty ("inputLatencyMs", 0);
     savedLiveMicInput    =        (bool)   state.getProperty ("liveMic",        false);
 
-    // Absent key means off, which is the state in which none of the tuning below is read —
+    // Absent key means off, which is the state in which none of the tuning below is read -
     // so a session from before the Advanced panel loads with detection untouched.
     advTuningEnabled.store ((bool) state.getProperty ("advEnabled", false),
                             std::memory_order_relaxed);

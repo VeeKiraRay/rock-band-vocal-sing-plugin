@@ -2,9 +2,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-// rblead::LeadFilter — the filter behind the measured audible lead. Pure, so these run
-// without REAPER. Typical values from the 2026-11-12 finding: ~0.2 s with anticipative FX
-// processing on, 0.02-0.05 s with it off.
+// rblead::LeadFilter - the filter behind the measured audible lead. Pure, so these run
+// without REAPER. Typical values: ~0.2 s with anticipative FX processing on, 0.02-0.05 s
+// with it off.
 
 using rblead::LeadFilter;
 using Catch::Approx;

@@ -1,7 +1,7 @@
 #include "TooltipBounds.h"
 #include <catch2/catch_test_macros.hpp>
 
-// rbtip::tooltipBounds — tooltip placement. Pure, so these run without a Graphics context
+// rbtip::tooltipBounds - tooltip placement. Pure, so these run without a Graphics context
 // or a live TooltipWindow.
 //
 // Background: tooltips flickered under the cursor. A box that contains the cursor makes
@@ -65,7 +65,7 @@ TEST_CASE ("tooltip bounds: the exact case that used to flicker", "[tooltip]")
 {
     // A widest-possible tooltip, cursor mid-window at the minimum editor width. The old
     // rule put the box at x = 600 - 414 = 186 spanning 186..600 with its top 6 px above
-    // the cursor — containing the cursor on both axes.
+    // the cursor - containing the cursor on both axes.
     const auto r = tooltipBounds (kMaxTipW, 44, 300, 200, kEditor);
     REQUIRE_FALSE (r.contains (300, 200));
 }

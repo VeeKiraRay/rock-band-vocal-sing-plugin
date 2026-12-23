@@ -2,7 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-// rbperc — the vocal percussion rules: hit windows, what counts as a tap, the overlap
+// rbperc - the vocal percussion rules: hit windows, what counts as a tap, the overlap
 // warning, and what the highway and stats light show. Pure, so these run without an
 // editor, a chart or a Graphics context.
 
@@ -102,7 +102,7 @@ TEST_CASE ("percussion: a tap just outside the window misses", "[percussion]")
 
 TEST_CASE ("percussion: a gate already open across the window is not a tap", "[percussion]")
 {
-    // Singing straight through the window — or a noise floor above the gate — never
+    // Singing straight through the window - or a noise floor above the gate - never
     // closes the gate, so there is no edge and nothing scores.
     const auto n = notesAt ({ 10.0 });
     REQUIRE (tapsOn (n, 10.0 - kEarlySec - 0.05, 0.03, { true, true, true, true, true, true, true, true,
@@ -166,7 +166,7 @@ TEST_CASE ("percussion: a long earlier note still sounding over the window flags
 
 TEST_CASE ("percussion: a harmony part singing over the lead's percussion flags", "[percussion]")
 {
-    // HARM1 is clear of the percussion, HARM2 sings across it — the case reported to make
+    // HARM1 is clear of the percussion, HARM2 sings across it - the case reported to make
     // percussion misbehave in game. The loader passes every part's notes, merged by start.
     auto n = notesAt ({ 10.0, 12.0 });
     markOverlaps (n, { { 8.0, 9.5 }, { 9.9, 10.4 } /* HARM2 */, { 11.0, 11.5 } });

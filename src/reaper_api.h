@@ -3,10 +3,10 @@
 // Reaper VST3 API access.
 //
 // Provides IReaperHostApplication (from JUCE-bundled VST3 SDK headers)
-// and a typed struct of the Reaper API functions we need.
+// and a typed struct of the Reaper API functions the plugin uses.
 //
 // Usage:
-//   1. In your AudioProcessor, override getVST3ClientExtensions() and
+//   1. In the AudioProcessor, override getVST3ClientExtensions() and
 //      call reaperApi.load(app) inside setIHostApplication.
 //   2. In exactly ONE .cpp file add:
 //        namespace reaper { using namespace Steinberg; DEF_CLASS_IID(IReaperHostApplication) }
@@ -21,7 +21,7 @@
 JUCE_BEGIN_IGNORE_WARNINGS_MSVC (4100)
 JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wzero-as-null-pointer-constant", "-Wnon-virtual-dtor")
 
-// CStringA is typedef'd to const char* in the VST3 SDK's ftypes.h — no ATL needed.
+// CStringA is typedef'd to const char* in the VST3 SDK's ftypes.h - no ATL needed.
 #include <pluginterfaces/base/ftypes.h>
 #include <pluginterfaces/base/funknown.h>
 
@@ -38,7 +38,7 @@ JUCE_END_IGNORE_WARNINGS_MSVC
 
 // ─── Typed function pointers ──────────────────────────────────────────────────
 // All void* args correspond to MediaTrack*, MediaItem*, MediaItem_Take*, or
-// ReaProject* — using void* avoids needing reaper_plugin.h.
+// ReaProject* - using void* avoids needing reaper_plugin.h.
 
 struct ReaperApi
 {
@@ -72,7 +72,7 @@ struct ReaperApi
     double (*CSurf_OnPlayRateChange) (double playrate)                            = nullptr;
     double (*Master_GetPlayRate)     (void* proj)                                 = nullptr;
 
-    // ── Write side (note editing) — pointer params; NULL leaves a field unchanged ──
+    // ── Write side (note editing) - pointer params; NULL leaves a field unchanged ──
     bool   (*MIDI_SetNote)           (void* take, int idx,
                                       bool* sel, bool* muted,
                                       double* startppq, double* endppq,
@@ -82,8 +82,8 @@ struct ReaperApi
     void   (*Undo_EndBlock2)         (void* proj, const char* desc, int flags)    = nullptr;
     void   (*MarkTrackItemsDirty)    (void* track, void* item)                    = nullptr;
 
-    // ── Write side (take export) — const bool* args are REAPER "Optional" params;
-    // NULL selects the default. Signatures transcribed from the REAPER API docs —
+    // ── Write side (take export) - const bool* args are REAPER "Optional" params;
+    // NULL selects the default. Signatures transcribed from the REAPER API docs -
     // they must match exactly (the void* function-pointer cast can't catch a drift).
     void   (*InsertTrackAtIndex)          (int idx, bool wantDefaults)            = nullptr;
     bool   (*GetSetMediaTrackInfo_String) (void* track, const char* parmname,
@@ -97,7 +97,7 @@ struct ReaperApi
                                            const bool* noSortInOptional)          = nullptr;
     void   (*MIDI_Sort)                   (void* take)                            = nullptr;
     double (*MIDI_GetPPQPosFromProjTime)  (void* take, double projtime)           = nullptr;
-    // Arrange-view refresh cosmetics — not gated by canExportTake(); null-guard at
+    // Arrange-view refresh cosmetics - not gated by canExportTake(); null-guard at
     // the call site.
     void   (*UpdateArrange)               ()                                      = nullptr;
     void   (*TrackList_AdjustWindows)     (bool isMinor)                          = nullptr;
@@ -123,7 +123,7 @@ struct ReaperApi
     double (*GetAudioAccessorStartTime)  (void* accessor)                        = nullptr;
     double (*GetAudioAccessorEndTime)    (void* accessor)                        = nullptr;
     bool   (*AudioAccessorValidateState) (void* accessor)                        = nullptr;
-    // Forces a reload from the underlying media. Not gated by canAnalyzeOffline() —
+    // Forces a reload from the underlying media. Not gated by canAnalyzeOffline() -
     // null-guard at the call site, like UpdateArrange.
     void   (*AudioAccessorUpdate)        (void* accessor)                        = nullptr;
     // An item's whole state as REAPER's text chunk, one setting per line (position, length,

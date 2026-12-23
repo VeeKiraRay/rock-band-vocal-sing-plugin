@@ -4,9 +4,9 @@
 #include <cmath>
 #include <vector>
 
-// rbsmooth::Estimator — the Smooth playhead rule. Pure, so these run without an editor.
-// The rig being simulated is the one that found the problem (2026-11-12): 4096-sample
-// blocks at 48 kHz, so the host reports a new position every ~85 ms, drawn at 60 fps.
+// rbsmooth::Estimator - the Smooth playhead rule. Pure, so these run without an editor.
+// The rig simulated: 4096-sample blocks at 48 kHz, so the host reports a new position every
+// ~85 ms, drawn at 60 fps.
 
 using rbsmooth::Estimator;
 using Catch::Approx;
@@ -72,8 +72,9 @@ TEST_CASE ("smooth playhead: stays within one block of the reported position", "
 
 TEST_CASE ("smooth playhead: blocks delivered in bursts still move every frame", "[smooth]")
 {
-    // The N100 + PulseAudio rig (2026-11-13): 2048-sample blocks rendered in pairs ~15 ms
-    // apart, a ~46 Hz frame clock. Re-anchoring on each report stalled 5-10 frames a second.
+    // Bursty delivery (an Intel N100 with PulseAudio): 2048-sample blocks rendered in pairs
+    // ~15 ms apart, a ~46 Hz frame clock. Re-anchoring on each report would stall 5-10
+    // frames a second.
     constexpr double block = 2048.0 / 48000.0;
     constexpr double tick  = 1.0 / 46.0;
     Estimator e;

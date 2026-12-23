@@ -1,24 +1,22 @@
 #include <JuceHeader.h>
 #include <catch2/catch_test_macros.hpp>
 
-// A juce::Slider is not one component. setSliderStyle and setTextBoxStyle each recreate
-// the value box — and, for IncDecButtons, the +/- buttons — as child components, copying
-// the slider's tooltip *as it is at that moment*
-// (juce::Slider::Pimpl::lookAndFeelChanged). On a stepper those children cover the whole
-// control, so a tooltip set afterwards is one the mouse can never reach: it showed only on
-// the row's Label. Every stepper in Settings and Advanced shipped that way until
-// 2026-08-29.
+// A juce::Slider is not one component. setSliderStyle and setTextBoxStyle each recreate the
+// value box - and, for IncDecButtons, the +/- buttons - as child components, copying the
+// slider's tooltip *as it is at that moment* (juce::Slider::Pimpl::lookAndFeelChanged). On
+// a stepper those children cover the whole control, so a tooltip set afterwards is one the
+// mouse can never reach: it shows only on the row's Label.
 //
 // PanelBase::setupStepper (EditorPopups.h) fixes the ordering in one place. The panels are
-// not constructed here, since they need a processor and the editor's callbacks; what these
-// tests pin is the JUCE behaviour that ordering exists for, so a JUCE upgrade that changed
-// it would fail here instead of silently costing the tooltips again.
+// not constructed here, since they need a processor and the editor's callbacks; these tests
+// pin the JUCE behaviour that ordering exists for, so a JUCE upgrade that changed it fails
+// here.
 
 namespace
 {
     struct TipCount { int clients = 0, withTip = 0; };
 
-    // Counts the slider's tooltip-capable children — the parts the mouse actually lands on.
+    // Counts the slider's tooltip-capable children - the parts the mouse actually lands on.
     TipCount countChildTooltips (const juce::Slider& s, const juce::String& tip)
     {
         TipCount c;

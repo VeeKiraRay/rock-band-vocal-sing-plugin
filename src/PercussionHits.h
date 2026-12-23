@@ -4,15 +4,13 @@
 #include <cstddef>
 #include <vector>
 
-// Vocal percussion — the rules for when a percussion note counts as hit, and how it shows.
+// Vocal percussion - the rules for when a percussion note counts as hit, and how it shows.
 //
-// Pure and JUCE-free (header-only, no .cpp) so the unit tests can exercise every decision
-// without an editor, a chart or a Graphics context. The chart loader prepares the notes,
-// updateNoteHits() feeds it detection samples, and drawHighway / drawStats ask it what to
-// show.
+// Header-only and JUCE-free. The chart loader prepares the notes, updateNoteHits() feeds it
+// detection samples, and drawHighway / drawStats ask it what to show.
 //
 // A percussion note is hit by tapping the mic, so a hit is "the gate opened inside the
-// note's window" — no pitch involved. Only the two extremes exist: hit or miss.
+// note's window" - no pitch involved. Only the two extremes exist: hit or miss.
 
 namespace rbperc
 {
@@ -77,7 +75,7 @@ struct Hit
 
 // Sorts, folds duplicates and assigns each note its window. Where two notes sit closer
 // than the two half-windows, each window is clipped at the midpoint between them so one tap
-// can never score both — real charts space percussion as tightly as ~137 ms, so this is the
+// can never score both - real charts space percussion as tightly as ~137 ms, so this is the
 // normal case at speed, not a defensive one.
 inline void prepare (std::vector<Note>& notes)
 {
@@ -100,7 +98,7 @@ inline void prepare (std::vector<Note>& notes)
 }
 
 // Flags every note whose window intersects a sung note. Official charts never put singing
-// within 200 ms of percussion (wider than the window, so this holds with margin), so this only ever fires on an authoring problem — which is
+// within 200 ms of percussion (wider than the window, so this holds with margin), so this only ever fires on an authoring problem - which is
 // what it is for: the tool shows how the chart plays in game, and percussion under singing
 // is reported to misbehave there. `sung` must be sorted by start.
 //
@@ -141,7 +139,7 @@ inline bool isTap (bool prevAboveGate, bool aboveGate) noexcept
 }
 
 // How far the hit fill has grown, 0..1, at drawing time t. Driven by drawing time so the
-// fill starts as the playhead reaches the tap — which in playback mode is when it is heard,
+// fill starts as the playhead reaches the tap - which in playback mode is when it is heard,
 // not when it was analysed a calibration earlier. Shown full while stopped, so a reviewed
 // pass stays visible wherever the cursor was left.
 inline float fillProgress (const Hit& h, double t, bool playing) noexcept
@@ -155,7 +153,7 @@ inline float fillProgress (const Hit& h, double t, bool playing) noexcept
 enum class Light { None, Pending, Hit, Miss };
 
 // What the stats light says about percussion at drawing time t. Pending ("---") while a
-// window is open and untapped — a tap still to come is not a miss — and also in the brief
+// window is open and untapped - a tap still to come is not a miss - and also in the brief
 // gap before a miss is resolved, since scoring runs on the detection timeline and may
 // trail the picture by the input calibration.
 inline Light lightAt (const std::vector<Note>& notes, const std::vector<Hit>& hits,

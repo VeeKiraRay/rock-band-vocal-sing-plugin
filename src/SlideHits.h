@@ -1,7 +1,6 @@
 #pragma once
 
-// Slide-connector scoring rule. Pure and JUCE-free so it is unit-tested directly
-// (tests/SlideHitsTests.cpp).
+// Slide-connector scoring rule. Header-only and JUCE-free.
 //
 // A slide is charted as two ordinary notes: a note, then a "+" note at the target pitch.
 // The highway draws a diagonal across the time *between* them, from the end of the first
@@ -41,7 +40,7 @@ struct Gap
 inline constexpr double kDetectLagSec       = 0.02;
 inline constexpr double kMaxLagAllowanceSt  = 0.8;
 
-// Target pitch at time t (not clamped — callers stay inside the gap).
+// Target pitch at time t (not clamped - callers stay inside the gap).
 inline double targetAt (const Gap& g, double t) noexcept
 {
     const double len = g.end - g.start;
@@ -52,7 +51,7 @@ inline double targetAt (const Gap& g, double t) noexcept
 
 // The part of [segStart, segEnd) inside the gap where a constant sung pitch lies within
 // +/- tolSemis of the moving target. One hop interval holds one sung pitch and the target
-// is linear, so the answer is exactly one interval (or none) — no sampling needed.
+// is linear, so the answer is exactly one interval (or none) - no sampling needed.
 // sung < 0 means unvoiced, which never hits.
 //
 // lagSec widens the band by |slope| x lagSec, at most maxExtraSt semitones, i.e. a pitch

@@ -6,7 +6,7 @@
 #include <cmath>
 #include <vector>
 
-// rbpitch::Detector — the pitch-detection front end after it was lifted out of the
+// rbpitch::Detector - the pitch-detection front end after it was lifted out of the
 // processor (planned stem-analyzer work, P1).
 //
 // The extraction exists so a second instance can run over project audio without racing
@@ -15,7 +15,7 @@
 //
 //   1. A standalone Detector produces exactly what processBlock produces on the same
 //      samples. If the two ever diverge, an offline sweep would disagree with a
-//      real-time pass over the same stem — which is the whole point of the analyzer.
+//      real-time pass over the same stem - which is the whole point of the analyzer.
 //   2. Two instances are genuinely independent: feeding one does not move the other.
 //
 // The tolerance-based half of the comparison (offline sweep vs a real-time pass over a
@@ -39,7 +39,7 @@ namespace
     hopsFromProcessor (float freqHz, float amplitude)
     {
         RBVocalSingAudioProcessor proc;
-        proc.pitchMethod.store (2);   // MPM — the algorithm the editor fixes at startup
+        proc.pitchMethod.store (2);   // MPM - the algorithm the editor fixes at startup
         proc.prepareToPlay (kRate, kBlockSize);
 
         juce::MidiBuffer midi;
@@ -148,14 +148,14 @@ namespace
 
 TEST_CASE ("detector: a played pass hears both channels", "[pitch][stereo]")
 {
-    // The reference: the tone on the left alone, which is all a played pass used to hear.
+    // The reference: the tone on the left alone.
     const auto leftAlone = hopsForChannels (1.0f, 0.0f);
     REQUIRE (leftAlone.back().midiFloat == Catch::Approx (69.0).margin (0.5));
 
     // The same tone on both channels - a mono stem, a centred voice - is bit-identical.
     requireSameHops (hopsForChannels (1.0f, 1.0f), leftAlone);
 
-    // On the right alone it used to be missed entirely; now it is heard at full level.
+    // On the right alone it is heard at full level too.
     requireSameHops (hopsForChannels (0.0f, 1.0f), leftAlone);
 }
 
@@ -181,7 +181,7 @@ TEST_CASE ("detector: silence agrees with the processor too", "[pitch]")
 TEST_CASE ("detector: two instances do not share state", "[pitch]")
 {
     // The reason the extraction was worth doing. If these shared anything, the offline
-    // analyzer would corrupt the live readout's median history and — worse — the octave
+    // analyzer would corrupt the live readout's median history and - worse - the octave
     // guard's consecutive-hop counter, making it report runs that never happened.
     rbpitch::Detector a, b;
     a.prepare (kRate);

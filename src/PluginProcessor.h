@@ -4,13 +4,13 @@
 #include <atomic>
 #include <vector>
 #include "reaper_api.h"
-#include "NsdfPeak.h"       // kOctaveRivalRatio — default for the octave-threshold setting
-#include "PitchDetector.h"  // rbpitch::Detector — the pitch-detection front end
-#include "TakeExport.h"     // rbtake::SegmentationParams — defaults for the tuning below
-#include "PercussionHits.h" // rbperc::Note — the chart's percussion notes
-#include "SpectrogramAnalyzer.h" // rbspec::Cache — the spectrogram overlay's blocks
+#include "NsdfPeak.h"       // kOctaveRivalRatio - default for the octave-threshold setting
+#include "PitchDetector.h"  // rbpitch::Detector - the pitch-detection front end
+#include "TakeExport.h"     // rbtake::SegmentationParams - defaults for the tuning below
+#include "PercussionHits.h" // rbperc::Note - the chart's percussion notes
+#include "SpectrogramAnalyzer.h" // rbspec::Cache - the spectrogram overlay's blocks
 
-// Which vocal part a note belongs to. Main = Solo (PART VOCALS) or HARM1 (lead) —
+// Which vocal part a note belongs to. Main = Solo (PART VOCALS) or HARM1 (lead) -
 // both render cyan with lyrics below the highway. Harm2/Harm3 render in their own
 // colours with lyrics in the strip above the highway. Order doubles as draw priority.
 enum class VocalPart { Main = 0, Harm2 = 1, Harm3 = 2 };
@@ -38,12 +38,12 @@ struct NoteInfo {
     double       endTime;
     int          pitch;      // MIDI 0-127
     juce::String lyric;      // may be empty
-    bool         isTalkie { false };  // # or ^ in the lyric's suffix run — no pitch match required
-    bool         isHidden { false };  // $ in the lyric's suffix run — skip in lyric strip (HARM duplicate)
+    bool         isTalkie { false };  // # or ^ in the lyric's suffix run - no pitch match required
+    bool         isHidden { false };  // $ in the lyric's suffix run - skip in lyric strip (HARM duplicate)
     VocalPart    part      { VocalPart::Main };
-    float        thickScale { 1.0f };  // 1.0 / 1.3 (Harm2 unison) / 1.6 (Harm3 unison) — overlap thickness
+    float        thickScale { 1.0f };  // 1.0 / 1.3 (Harm2 unison) / 1.6 (Harm3 unison) - overlap thickness
 
-    // ── Source back-reference (REAPER only) — lets the editor write a pitch edit
+    // ── Source back-reference (REAPER only) - lets the editor write a pitch edit
     //    back to the exact MIDI note. All null/-1 for the file-based fallback, which
     //    marks the note non-editable. Survives the startTime sort since it travels
     //    with the struct; pitch-only edits don't reorder notes so the index stays valid
@@ -53,12 +53,12 @@ struct NoteInfo {
     void*        sourceTrack { nullptr };  // MediaTrack*
     int          sourceNoteIndex { -1 };
 
-    // ── Render cache — content-derived, filled by finalizeChart(); the parsers leave
+    // ── Render cache - content-derived, filled by finalizeChart(); the parsers leave
     //    these defaulted. Precomputed so paint() never allocates strings or rescans
-    //    the note list per frame (2026-07 paint phase, c1/c2). Appended at the
-    //    end of the struct so the parsers' aggregate push_back({...}) stays valid.
-    juce::String displayLyric;            // lyric minus #/^/$ suffixes — pills + highway labels
-    juce::String syllable;                // stripLyricSuffix text — static-mode word part
+    //    the note list per frame. Appended at the end of the struct so the parsers'
+    //    aggregate push_back({...}) stays valid.
+    juce::String displayLyric;            // lyric minus #/^/$ suffixes - pills + highway labels
+    juce::String syllable;                // stripLyricSuffix text - static-mode word part
     juce::String glue;                    // stripLyricSuffix glue: "" / "-" / " "
     double       effectiveEnd { 0.0 };    // endTime extended through the following same-part
                                           // raw-"+" chain (a hidden "+$" breaks the chain,
@@ -78,15 +78,14 @@ struct PhraseInfo {
     double endTime;
 };
 
-// A playable percussion note (kPercussionPitch). Defined in PercussionHits.h, JUCE-free, so
-// the hit rules can be unit-tested on it directly; see that header for why only the start
-// time carries timing.
+// A playable percussion note (kPercussionPitch). Defined in PercussionHits.h with the hit
+// rules; see that header for why only the start time carries timing.
 using PercussionNote = rbperc::Note;
 
 struct PitchSection {
     double startTime;
     double endTime;
-    float  transitionDur;  // Range Shift marker note length — drives the entry animation
+    float  transitionDur;  // Range Shift marker note length - drives the entry animation
     int    minPitch;       // raw note minimum in this section (no padding)
     int    maxPitch;
 };
@@ -139,18 +138,17 @@ public:
     ReaperApi reaperApi;
     // REAPER's host interface, retained (add-ref'd) at handover and released in the
     // destructor, so the plugin's own parent MediaTrack* can be queried on demand via
-    // getReaperParent(1). Queried lazily at point of use: during instantiation the FX
-    // may not yet be attached to its track, so a handover-time capture can come back
-    // null (bit us 2026-07-20 — take export landed at the end of the project).
+    // getReaperParent(1). Queried lazily at point of use: during instantiation the FX may
+    // not yet be attached to its track, so a handover-time capture can come back null.
     // Message thread only.
     reaper::IReaperHostApplication* reaperHost { nullptr };
 
     // ── MIDI chart -- UI thread only ─────────────────────────────────────────
-    // readChartFromReaper() — call from message thread when reaperApi.isLoaded()
+    // readChartFromReaper() - call from message thread when reaperApi.isLoaded()
     void readChartFromReaper();
-    // loadMidiFile() — fallback when running outside Reaper
+    // loadMidiFile() - fallback when running outside Reaper
     void loadMidiFile (const juce::File& file);
-    // reloadChart() — re-read the current source for the current vocalMode (Reaper
+    // reloadChart() - re-read the current source for the current vocalMode (Reaper
     // if connected, else the last loaded .mid). Call after changing vocalMode.
     void reloadChart();
 
@@ -162,10 +160,10 @@ public:
     {
         return (idx >= 0 && idx < (int) chartNotes.size()) ? &chartNotes[(size_t) idx] : nullptr;
     }
-    // Bumped on every chart clear/load — editor-side derived caches (e.g. lyric pixel
+    // Bumped on every chart clear/load - editor-side derived caches (e.g. lyric pixel
     // widths, which need fonts and so can't live here) key off it for invalidation.
     int getChartVersion() const { return chartVersion; }
-    // Sorted, unique chart pitches grouped by pitch class — the octave-wrap candidate
+    // Sorted, unique chart pitches grouped by pitch class - the octave-wrap candidate
     // pool, built by finalizeChart so the editor's per-frame wrap is a binary-searched
     // slice instead of a full note scan + sort per call.
     const std::array<std::vector<int>, 12>& getPitchClassCandidates() const { return pitchClassCandidates; }
@@ -190,7 +188,7 @@ public:
     // and the analysed blocks; the editor only drives the build. The switch shows and hides
     // the heatmap - the blocks are kept while it is off, so turning it back on is instant -
     // and goes with the instance like the blocks do. The switch is deliberately
-    // session-only — absent from get/setStateInformation — because the cache does not
+    // session-only - absent from get/setStateInformation - because the cache does not
     // survive the plugin instance, so a persisted On would start a whole-song analysis on
     // every project open. Declared after reaperApi, whose address the cache's reader holds.
     bool          spectrogramOn { false };
@@ -207,16 +205,16 @@ public:
     // ── Audio thread -> UI thread ─────────────────────────────────────────────
     std::atomic<float>  currentFrequency    { 0.0f };
     std::atomic<int>    currentMidiNote     { -1 };
-    // Fractional MIDI pitch (cents precision) — same estimate as currentMidiNote but
+    // Fractional MIDI pitch (cents precision) - same estimate as currentMidiNote but
     // stored before rounding; -1 when undetected. Feeds cents scoring, the smooth
     // arrowhead, snap assist and the pitch trail.
     std::atomic<float>  currentMidiFloat    { -1.0f };
-    // Voicing confidence of the last analysis (MPM's chosen NSDF peak height, 0–1;
+    // Voicing confidence of the last analysis (MPM's chosen NSDF peak height, 0-1;
     // 0 while unvoiced or held). Frames below kClarityThreshold are treated as
     // unvoiced; the UI may also use this (e.g. dim the arrowhead when uncertain).
     std::atomic<float>  currentClarity      { 0.0f };
     // Octave-rival strength of the last analysis (0-1): how tall the NSDF peak near half
-    // the chosen lag was, relative to the chosen peak — i.e. the evidence that this
+    // the chosen lag was, relative to the chosen peak - i.e. the evidence that this
     // estimate is an octave too LOW. 0 when the octave guard is off, when no rival peak
     // was found, or while unvoiced. Deliberately NOT the same axis as currentClarity: an
     // octave-down pick usually has *high* clarity, because 2x the true period genuinely
@@ -225,7 +223,7 @@ public:
     std::atomic<float>  currentOctaveRatio  { 0.0f };
     // The *decision* the ratio above is only the evidence for: true once a rival has
     // persisted for kOctaveRunHops consecutive voiced hops. Separate from the ratio
-    // because persistence is temporal state — a consumer holding one sample cannot
+    // because persistence is temporal state - a consumer holding one sample cannot
     // reconstruct it, and having the display and the correction each re-derive it would
     // let them drift apart.
     std::atomic<bool>   currentOctaveDoubt  { false };
@@ -237,7 +235,7 @@ public:
 
     // One entry per audio-thread hop estimate (~every 16 ms). Queued so the UI
     // thread can see every estimate instead of point-sampling the latest atomics
-    // once per frame — a hop-level detection that gets superseded (next hop, hold
+    // once per frame - a hop-level detection that gets superseded (next hop, hold
     // decay, silence) before the next UI frame reads the atomics was previously
     // invisible to note-hit tracking and the take-export pitch trail, especially
     // for notes shorter than one UI frame interval (the short-note hit-tracking work).
@@ -245,7 +243,7 @@ public:
     // tap score a percussion note.
     struct HopSample { double time; float midiFloat; bool voiced;
                        float octaveRatio; bool octaveDoubt; };
-    static constexpr int kHopQueueCapacity = 128;  // ~2s of hops @ ~16ms — UI-stall headroom
+    static constexpr int kHopQueueCapacity = 128;  // ~2s of hops @ ~16ms - UI-stall headroom
 
     // Message thread only. Drains up to maxCount queued hop samples (oldest first)
     // into dest; returns the count actually read.
@@ -256,13 +254,13 @@ public:
     // flag values so the class layout never depends on the macro (same convention as
     // the editor's paint EMAs); only the writes and the readout are compiled out.
     //
-    // profDetectMs   — EMA of one detectPitch() call in ms. The number that moves if
+    // profDetectMs   - EMA of one detectPitch() call in ms. The number that moves if
     //                  the FFT size, window or internal rate change.
-    // profBlockLoad  — EMA of processBlock's duration as a fraction of its deadline
+    // profBlockLoad  - EMA of processBlock's duration as a fraction of its deadline
     //                  (numSamples / hostSampleRate). This is the audio-thread load:
     //                  it includes the per-host-sample front-end filters, which no
     //                  decimation change affects.
-    // profDetectCount— monotonic detection counter; the editor differentiates it to
+    // profDetectCount- monotonic detection counter; the editor differentiates it to
     //                  show the achieved hop rate (expected ~62/s today). Confirms the
     //                  cadence half of any window/hop retune actually landed.
     std::atomic<double>   profDetectMs    { 0.0 };
@@ -277,19 +275,19 @@ public:
     // Octave guard: 0=Off  1=Warn  2=Warn+Correct. Off skips the rival search entirely,
     // so the detector is bit-for-bit what it was before the guard existed. Warn measures
     // and publishes but never changes the pitch; Correct additionally re-picks the rival
-    // lag, which is why it has to happen here rather than in the editor — the corrected
+    // lag, which is why it has to happen here rather than in the editor - the corrected
     // value must reach the median filter, the hop queue, scoring and the take export
     // together. MPM only: the fallback detectors have no rival measure.
     //
     // Serialised directly rather than through a saved* mirror (the gateThreshold /
-    // vocalMode pattern) — the audio thread reads this one, so a second copy would only
+    // vocalMode pattern) - the audio thread reads this one, so a second copy would only
     // be something to keep in sync. Absent from a pre-guard session, which loads as 0.
     std::atomic<int>   octaveGuard   { 0 };
 
     // How strong the rival must be, as a fraction of the reported peak, before the guard
     // marks it. User-tunable because the right value is a property of the material, not of
     // the algorithm: it trades missed errors against false alarms, and a stem's artifacts
-    // decide where that balance sits. Clamped to kOctaveThresholdMin..Max — the ceiling is
+    // decide where that balance sits. Clamped to kOctaveThresholdMin..Max - the ceiling is
     // the key threshold (see rbpitch::kOctaveRivalRatio), above which a real octave error
     // cannot score at all, and below the floor a rival is too weak to mean anything.
     std::atomic<float> octaveThreshold { rbpitch::kOctaveRivalRatio };
@@ -298,7 +296,7 @@ public:
     static constexpr float kOctaveThresholdMax = 0.90f;
 
     // ── Advanced tuning (expert; off by default) ──────────────────────────────
-    // Loosens detection and segmentation for rough material — AI-separated stems, where
+    // Loosens detection and segmentation for rough material - AI-separated stems, where
     // letting a little too much through beats missing notes.
     //
     // Everything here is gated behind one master switch, deliberately. Relying on the
@@ -336,13 +334,13 @@ public:
     rbpitch::DetectorParams    detectorParams()     const;
     rbtake::SegmentationParams segmentationParams() const;
 
-    // ── Vocal mode (Solo / Harmonies) — set by editor, drives chart re-read ────
+    // ── Vocal mode (Solo / Harmonies) - set by editor, drives chart re-read ────
     std::atomic<int> vocalMode { (int) VocalMode::Solo };
 
     // ── Persisted UI settings ─────────────────────────────────────────────────
     // Written by the editor on the message thread, but read/written by
     // get/setStateInformation from whatever thread the host calls them on (the VST3
-    // spec doesn't promise the message thread) — hence atomics, like vocalMode above.
+    // spec doesn't promise the message thread) - hence atomics, like vocalMode above.
     std::atomic<double> savedFrameInterval   { 1.0 / 60.0 };
     std::atomic<bool>   savedReaperPriority  { false };
     std::atomic<bool>   savedOctaveWrap      { true };
@@ -361,7 +359,7 @@ public:
     std::atomic<float>  savedLyricScale      { 1.0f };
     std::atomic<int>    savedSquashGuard     { 0 };   // 0=Off 1=Spacing 2=Auto-shrink 3=Hybrid
     // Highway note markings: 0=Off 1=Lyric 2=Pitch 3=Both. Defaults to Both, unlike its
-    // neighbours here — the pitch is the reason the setting exists, so a session saved
+    // neighbours here - the pitch is the reason the setting exists, so a session saved
     // before it existed opens showing it rather than hiding it behind a menu.
     std::atomic<int>    savedNoteMarkings    { 3 };
     std::atomic<int>    savedPitchLabels     { 0 };   // 0=Ends only 1=Every lane
@@ -385,7 +383,7 @@ public:
     std::atomic<int>    savedSpecRange       { (int) rbspec::Tuning{}.range };
 
 private:
-    // VST3ClientExtensions — Reaper calls setIHostApplication to hand over its API
+    // VST3ClientExtensions - Reaper calls setIHostApplication to hand over its API
     struct Vst3Ext final : public juce::VST3ClientExtensions
     {
         explicit Vst3Ext (RBVocalSingAudioProcessor& p) : proc (p) {}
@@ -394,8 +392,8 @@ private:
     } vst3Ext { *this };
 
     // ── Pitch detection ───────────────────────────────────────────────────────
-    // The whole front end — conditioning, decimation, the analysis ring, the detectors,
-    // the median filter and the hold decay — lives in rbpitch::Detector (PitchDetector.h).
+    // The whole front end - conditioning, decimation, the analysis ring, the detectors,
+    // the median filter and the hold decay - lives in rbpitch::Detector (PitchDetector.h).
     // It is instance-owned so the offline stem analyzer can run a second one over project
     // audio without racing this one or sharing its median history, hold counter and
     // octave-guard run counter (planned stem-analyzer work, P1).
@@ -409,7 +407,7 @@ private:
                                         // (getSampleRate() isn't reliably set outside a
                                         // real host)
 
-    // SPSC queue backing drainHopSamples() above — written here (audio thread),
+    // SPSC queue backing drainHopSamples() above - written here (audio thread),
     // drained on the message thread. Drop-newest on overflow: the fifo only fills
     // if the UI thread stalls for ~2s+, at which point a dropped sample is the
     // least of the problems.
@@ -442,7 +440,7 @@ private:
                           std::vector<std::pair<double,double>>&      outShiftMarkers,
                           int& minP, int& maxP);
 
-    // Shared bookends of both chart loaders (2026-07 code review, 3.2). clearChart() resets
+    // Shared bookends of both chart loaders. clearChart() resets
     // all chart state; finalizeChart() is everything after "find source + parse":
     // sort → harmony post-passes → pitch padding → sections/separators → songEndTime
     // fallback. Each loader is then just: clearChart → find + parse → apply any [end]

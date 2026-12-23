@@ -5,12 +5,11 @@
 // the chart check in PluginEditorSpectrogram.cpp.
 
 // ─── Save take (pitch trail → MIDI on a new track) ────────────────────────────
-// the 2026-07 take-export work. Message thread (button handler) — REAPER calls are safe here.
-// The trail is frozen: enablement requires a stopped transport, and updateNoteHits()
-// stops appending the moment playback stops.
-// Trail samples are raw project time, so the export deliberately ignores Calibration:
-// the notes line up with the audio waveform, and a chart built from them is neutral
-// about whatever monitoring latency this rig (or the target console) happens to have.
+// Message thread (button handler), so REAPER calls are safe here. The trail is frozen:
+// enablement requires a stopped transport, and updateNoteHits() stops appending the
+// moment playback stops. Trail samples are raw project time, so the export ignores
+// Calibration: the notes line up with the audio waveform, neutral about the monitoring
+// latency of this rig or the target console.
 
 void RBVocalSingAudioProcessorEditor::saveCurrentTake()
 {
@@ -29,7 +28,7 @@ void RBVocalSingAudioProcessorEditor::saveCurrentTake()
     }
 
     // Insert below the plugin's own track, asked from REAPER *now* (a handover-time
-    // capture can be null — the FX isn't attached to its track yet during
+    // capture can be null - the FX isn't attached to its track yet during
     // instantiation). IP_TRACKNUMBER is 1-based, which is exactly the 0-based index
     // of the slot after the track; 0 / -1 (not found / master) falls back to
     // appending at the end of the project.
@@ -88,7 +87,7 @@ void RBVocalSingAudioProcessorEditor::saveCurrentTake()
     if (api.UpdateArrange)
         api.UpdateArrange();
 
-    // No track/item/take pointers survive this handler — an undo of the export must
+    // No track/item/take pointers survive this handler - an undo of the export must
     // leave nothing stale. The forced reload re-syncs the chart view.
     lastStateCount = -1;
     flash ("Saved take: " + juce::String ((int) notes.size()) + " notes - " + trackName);
@@ -141,7 +140,7 @@ void RBVocalSingAudioProcessorEditor::startStemSweep()
     // Clamp against the song end. The accessor spans every item on the track, so a stray
     // clip parked far down the timeline would otherwise turn a 4-minute stem into a scan
     // of everything up to it. songEndTime is the EVENTS [end] marker, falling back to the
-    // last charted note — and it is read before the no-vocal-track bail precisely so this
+    // last charted note - and it is read before the no-vocal-track bail precisely so this
     // failsafe exists while charting from scratch.
     const double songEnd = audioProcessor.songEndTime;
     if (songEnd > 0.0)
@@ -194,7 +193,7 @@ void RBVocalSingAudioProcessorEditor::advanceStemSweep()
             break;
 
         // A range with no audio (a gap between items) comes back as silence, which the
-        // detector reads as unvoiced and the trail records as a gap marker — so the
+        // detector reads as unvoiced and the trail records as a gap marker - so the
         // segmenter ends a note there instead of smearing one across the gap.
         const double chunkStart = sweepPos;
         stemReader.readMono (chunkStart, rate, numRead, sweepScratch.data());
@@ -205,7 +204,7 @@ void RBVocalSingAudioProcessorEditor::advanceStemSweep()
         for (int i = 0; i < numRead; ++i)
             if (sweepDetector.pushSample (sweepScratch[(size_t) i], hop))
             {
-                // Raw project time, anchored at the window centre — the same correction
+                // Raw project time, anchored at the window centre - the same correction
                 // processBlock applies. Raw keeps the export neutral about calibration,
                 // which is what lets the written MIDI line up with the waveform.
                 const double t = std::max (0.0, chunkStart + (double) i / rate
@@ -283,7 +282,7 @@ void RBVocalSingAudioProcessorEditor::cancelStemSweep()
 // ─── Offline stem readout (cursor-follow) ─────────────────────────────────────
 // While stopped, REAPER delivers no audio to processBlock, so a stem under the cursor
 // reads as nothing. These two read it directly through the accessor instead, so the whole
-// stats band — pitch, note name, Hz, traffic light and the octave chip — describes the
+// stats band - pitch, note name, Hz, traffic light and the octave chip - describes the
 // stem at the cursor. Nothing in the drawing code changes: the result is filed into
 // detHistory, which heardDetection() already treats as the source of truth.
 
@@ -297,7 +296,7 @@ bool RBVocalSingAudioProcessorEditor::stemReadoutActive() const
 
 // ─── Actions popup predicates ─────────────────────────────────────────────────
 // The single point of truth for what the Actions panel may offer. They live here rather
-// than in the poll gate because the panel polls them on its own timer — it can open at any
+// than in the poll gate because the panel polls them on its own timer - it can open at any
 // moment and must show the right state immediately, not on the next 20 Hz tick.
 
 bool RBVocalSingAudioProcessorEditor::canEditNow() const
@@ -349,7 +348,7 @@ void RBVocalSingAudioProcessorEditor::updateStemReadout()
 {
     const auto& api = audioProcessor.reaperApi;
 
-    // The plugin's own track, asked for at point of use — a handover-time capture comes
+    // The plugin's own track, asked for at point of use - a handover-time capture comes
     // back null, since the FX is not attached to its track yet during instantiation.
     void* selfTrack = (audioProcessor.reaperHost != nullptr)
                           ? audioProcessor.reaperHost->getReaperParent (1)
@@ -364,7 +363,7 @@ void RBVocalSingAudioProcessorEditor::updateStemReadout()
     {
         if (! stemReader.open (api, selfTrack))
             return;
-        lastStemReadTime = -1.0;   // new accessor: whatever we read before is not it
+        lastStemReadTime = -1.0;   // new accessor: the previous read came from the old one
     }
 
     // Project edits (a trimmed item, a new take) invalidate what the accessor cached.
@@ -382,7 +381,7 @@ void RBVocalSingAudioProcessorEditor::updateStemReadout()
 
     // A fresh detector per position, deliberately. Each cursor position is an independent
     // question, so no median history, hold counter or octave run may carry over from
-    // wherever the cursor was before — the run has to be earned inside this window.
+    // wherever the cursor was before - the run has to be earned inside this window.
     stemDetector.prepare (rate);
 
     rbpitch::DetectorParams p = audioProcessor.detectorParams();

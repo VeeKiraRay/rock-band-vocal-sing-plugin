@@ -9,7 +9,7 @@ namespace
     // JUCE's MidiFile::convertTimestampTicksToSeconds() assumes 120 BPM
     // (secsPerTick = 0.5 * (1 / ticksPerQuarterNote)) whenever no tempo meta event is
     // present. With ticksPerQuarterNote = 500 that gives exactly 1000 ticks/sec, i.e.
-    // 1 tick = 1 ms — no tempo event needed in any fixture below.
+    // 1 tick = 1 ms - no tempo event needed in any fixture below.
     constexpr int    kTicksPerQuarterNote = 500;
     constexpr double kTicksPerSecond      = 1000.0;
 
@@ -39,7 +39,7 @@ namespace
 
     void addEndMarker (juce::MidiMessageSequence& seq, double atSec, const juce::String& text = "[end]")
     {
-        // Generic text meta event (type 1) — matches isTextMetaEvent()'s 1..15 range.
+        // Generic text meta event (type 1) - matches isTextMetaEvent()'s 1..15 range.
         seq.addEvent (juce::MidiMessage::textMetaEvent (1, text).withTimeStamp (secToTick (atSec)));
     }
 
@@ -121,7 +121,7 @@ TEST_CASE ("chartloader solo: lyric attaches within 50ms, not beyond", "[chartlo
 TEST_CASE ("chartloader solo: type-1 text events attach as lyrics", "[chartloader][solo]")
 {
     // Regression: accepting only type 5 made every real RB export load with a full note
-    // chart and no lyrics at all — the RBN/Magma convention writes them as type 1.
+    // chart and no lyrics at all - the RBN/Magma convention writes them as type 1.
     RBVocalSingAudioProcessor proc;
     proc.vocalMode.store ((int) VocalMode::Solo, std::memory_order_relaxed);
 
@@ -380,7 +380,7 @@ TEST_CASE ("chartloader solo: lyric-shift markers never widen the pitch range",
 {
     // Regression: pitch 1 (RB3 lyric shift) was charted as a singable note, so it fed
     // minP. On a real chart with content at 45..64 that pulled chartMinPitch to 1 and the
-    // highway floor to C-1. Asserting the *range* as well as the note list is the point —
+    // highway floor to C-1. Asserting the *range* as well as the note list is the point -
     // excluding the marker from chartNotes but not from minP would still draw wrong.
     RBVocalSingAudioProcessor proc;
     proc.vocalMode.store ((int) VocalMode::Solo, std::memory_order_relaxed);
@@ -430,8 +430,7 @@ TEST_CASE ("chartloader solo: songEndTime is read even with no PART VOCALS track
     // The stem analyzer clamps its offline sweep against songEndTime so a stray clip far
     // down the timeline cannot turn a 4-minute stem into a scan of everything up to it.
     // Charting from scratch is exactly the case with no vocal track yet, so the [end] read
-    // has to happen before the no-vocal-track bail - it used to sit after it, which left
-    // the failsafe missing precisely when it mattered.
+    // has to happen before the no-vocal-track bail.
     RBVocalSingAudioProcessor proc;
     proc.vocalMode.store ((int) VocalMode::Solo, std::memory_order_relaxed);
 
@@ -465,7 +464,7 @@ TEST_CASE ("chartloader solo: songEndTime fallback uses max end time, not last-s
     auto file = writeMidiFixture (tempFile, { { "PART VOCALS", vocals }, { "EVENTS", {} } });
     proc.loadMidiFile (file);
 
-    // No [end] event, so songEndTime falls back to the true max end time — not
+    // No [end] event, so songEndTime falls back to the true max end time - not
     // chartNotes.back().endTime, which on a start-time-sorted vector would be the
     // last-STARTING note's end (25.0 here).
     REQUIRE (proc.songEndTime == Catch::Approx (50.0).margin (0.001));
@@ -785,7 +784,7 @@ TEST_CASE ("chartloader solo: Solo mode ignores HARM1 percussion", "[chartloader
     REQUIRE (proc.getChartPercussion()[0].startTime == Catch::Approx (3.0).margin (0.001));
 }
 
-// ─── Render cache (finalizeChart post-pass, 2026-07 paint phase) ───────
+// ─── Render cache (finalizeChart post-pass) ────────────────────────────
 
 TEST_CASE ("render cache: effectiveEnd extends through a '+' chain, breaks on other lyrics",
            "[chartloader][rendercache]")

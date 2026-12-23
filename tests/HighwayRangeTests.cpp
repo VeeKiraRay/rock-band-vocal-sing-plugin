@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <vector>
 
-// rbhighway::visibleRange — the highway's pitch axis rules. Pure, so these run without
-// an editor or a Graphics context. Background: the 2026-08 chart review.
+// rbhighway::visibleRange - the highway's pitch axis rules. Pure, so these run without
+// an editor or a Graphics context.
 
 using rbhighway::visibleRange;
 using rbhighway::kVocalLow;
@@ -81,7 +81,7 @@ TEST_CASE ("highway range: content entirely outside the band falls back to the b
 
 TEST_CASE ("highway range: the axis is never inverted for any input pair", "[highway]")
 {
-    // Cheap exhaustive sweep — the ordering invariant drawHighway depends on.
+    // Cheap exhaustive sweep - the ordering invariant drawHighway depends on.
     for (int lo = 0; lo <= 127; lo += 7)
         for (int hi = lo; hi <= 127; hi += 7)
         {

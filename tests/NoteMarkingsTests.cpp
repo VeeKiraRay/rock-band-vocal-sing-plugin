@@ -1,13 +1,13 @@
 #include "NoteMarkings.h"
 #include <catch2/catch_test_macros.hpp>
 
-// rbmark::placeMarkings — which per-note highway labels get drawn when parts sit close
+// rbmark::placeMarkings - which per-note highway labels get drawn when parts sit close
 // enough that their labels would collide. Pure, so these run without an editor, a chart or
 // a Graphics context.
 //
 // The fixtures below are built the way drawHighway builds them: a bar centred on its
 // pitch's lane, and a label sitting immediately above that bar. That geometry has one
-// consequence worth stating up front, because it drives most of these cases — a label needs
+// consequence worth stating up front, because it drives most of these cases - a label needs
 // kLabelH of clear space *above* its own bar, so the room available to a lower part is the
 // gap between the two bars, (k - 1) * laneH + 1 for a k-semitone separation. At k = 1 that
 // gap is 1 px at any lane height, which is why a harmony a semitone under Main can never be
@@ -41,7 +41,7 @@ TEST_CASE ("note markings: Main never yields, even to itself", "[markings]")
 {
     // Main labels are the ones that existed before this rule did. Two short consecutive
     // syllables whose labels overlap horizontally is the everyday case in a fast passage,
-    // and it has always drawn both — Solo mode must come out of this pass untouched.
+    // and it has always drawn both - Solo mode must come out of this pass untouched.
     std::vector<Candidate> in {
         noteAt (60,  0.0f, 10.0f, 0, 25.0f),
         noteAt (60, 10.0f, 20.0f, 0, 25.0f),   // label starts 10 px in, 30 px wide
@@ -131,7 +131,7 @@ TEST_CASE ("note markings: a label is blocked by a higher part's bar, not just i
            "[markings]")
 {
     // Because labels sit above bars, the thing a lower part's label runs into is usually
-    // the higher part's *bar* — the two labels are a whole lane apart and never touch. A
+    // the higher part's *bar* - the two labels are a whole lane apart and never touch. A
     // rule that compared labels only would let this one draw straight across the cyan bar.
     std::vector<Candidate> in {
         noteAt (61, 0.0f, 100.0f, 0, 14.0f),
@@ -149,7 +149,7 @@ TEST_CASE ("note markings: a label is blocked by a higher part's bar, not just i
 
 TEST_CASE ("note markings: parts that do not overlap in time both draw", "[markings]")
 {
-    // Same pitch, different moments. Nothing to resolve — the x extents are disjoint.
+    // Same pitch, different moments. Nothing to resolve - the x extents are disjoint.
     std::vector<Candidate> in {
         noteAt (60,   0.0f,  50.0f, 0, 15.0f),
         noteAt (60, 200.0f, 250.0f, 1, 15.0f),
@@ -166,7 +166,7 @@ TEST_CASE ("note markings: HARM3 yields to an accepted HARM2 label", "[markings]
 {
     // Priority runs the whole way down, not just "Main wins".
     std::vector<Candidate> in {
-        noteAt (72, 0.0f, 100.0f, 0, 15.0f),   // Main, an octave up — clear of both
+        noteAt (72, 0.0f, 100.0f, 0, 15.0f),   // Main, an octave up - clear of both
         noteAt (60, 0.0f, 100.0f, 1, 15.0f),
         noteAt (60, 0.0f, 100.0f, 2, 15.0f),
     };
@@ -181,7 +181,7 @@ TEST_CASE ("note markings: HARM3 yields to an accepted HARM2 label", "[markings]
 
 TEST_CASE ("note markings: a yielded label frees its space for the part below", "[markings]")
 {
-    // HARM2 is suppressed by Main, so it claims nothing — and HARM3, which is clear of
+    // HARM2 is suppressed by Main, so it claims nothing - and HARM3, which is clear of
     // Main, still gets to draw. A rule that reserved space for rejected candidates would
     // lose this label for no reason.
     std::vector<Candidate> in {
@@ -203,7 +203,7 @@ TEST_CASE ("note markings: an empty obstacle blocks nothing", "[markings]")
     // How a talkie is passed in. Its column is a translucent full-height wash that text
     // reads through fine, so drawHighway hands over an empty bar rect. Handing over the
     // column itself would suppress every harmony label sharing that stretch of time, which
-    // is the whole width of the talkie — hence both halves of this test.
+    // is the whole width of the talkie - hence both halves of this test.
     auto harm = noteAt (50, 0.0f, 100.0f, 1, 15.0f);
 
     SECTION ("a full-height column would swallow the label")

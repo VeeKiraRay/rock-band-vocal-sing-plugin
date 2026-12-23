@@ -22,18 +22,17 @@ void RBVocalSingAudioProcessorEditor::updateSpectrogramSource()
     }
 
     // The switch only hides the heatmap. The blocks (~10 MB per 4 minutes), the accessor and
-    // the fingerprint of the audio they were built from are all kept, so showing it again is
-    // instant - the user asked for exactly that, to look at other things for a while and come
-    // back. Nothing is read or compared while hidden: the first validate() after showing it
-    // compares against the audio the blocks came from, not against the last poll, so an edit
-    // made in between is caught then (and one undone in between, correctly, is not). The cache
-    // goes with the plugin instance, or when REAPER cannot read audio at all (above).
+    // the fingerprint of the audio they were built from are kept, so showing it again is
+    // instant. Nothing is read or compared while hidden: the first validate() after showing it
+    // compares against the audio the blocks came from, so an edit made meanwhile is caught
+    // then, and one undone meanwhile is not. The cache goes with the plugin instance, or when
+    // REAPER cannot read audio at all (above).
     if (! audioProcessor.spectrogramOn)
         return;
 
     // The Resolution setting. A no-op unless it changed, and then the cache clears and the
-    // whole song is built again — the one rebuild that happens without Regenerate, because
-    // the user asked for it. Before attach, so a heatmap switched on starts at the setting.
+    // whole song is built again: the one rebuild that happens without Regenerate, since the
+    // setting change requests it. Before attach, so a heatmap switched on starts at the setting.
     spec.setResolution (specTuning.resolution);
 
     // The plugin's own track, asked for at point of use (see startStemSweep). Moving the FX
@@ -51,7 +50,7 @@ void RBVocalSingAudioProcessorEditor::updateSpectrogramSource()
 
 double RBVocalSingAudioProcessorEditor::spectrogramEndSec() const
 {
-    // Clamp to an explicit [end] marker only — see Cache::validate for why the last-note
+    // Clamp to an explicit [end] marker only - see Cache::validate for why the last-note
     // fallback is not a bound here.
     return audioProcessor.songEndFromMarker ? audioProcessor.songEndTime : -1.0;
 }
@@ -60,7 +59,7 @@ rbspec::BlockRange RBVocalSingAudioProcessorEditor::visibleSpecBlocks() const
 {
     // What is on screen, in project time: columns are drawn through the drawing timeline
     // exactly like chart notes, with the playhead at 30 % of the highway (drawHighway's phX).
-    // The pad covers an edge pixel taking its column from just past the edge — otherwise
+    // The pad covers an edge pixel taking its column from just past the edge - otherwise
     // that block would be built last, and its arrival would not repaint a parked editor.
     // Before the first paint the area is empty, and nearest-the-playhead order alone is fine.
     constexpr double kPadSec = 0.05;
@@ -557,7 +556,7 @@ void RBVocalSingAudioProcessorEditor::alignToAudio()
         flashMsg ("The spectrogram is out of date - press Regenerate before aligning");
         return;
     }
-    // Aligning half a song would leave the rest to a second press nobody expects.
+    // Aligning part of a song would leave the rest for an unexpected second press.
     if (state == SpecState::Building)
     {
         flashMsg ("The spectrogram is still building - align once it is done");

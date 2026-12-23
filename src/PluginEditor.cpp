@@ -2,7 +2,7 @@
 #include "EditorVisuals.h"
 #include "EditorPopups.h"     // the Settings, Advanced, Actions and Spectrogram popups
 #include "ConfirmOverlay.h"
-#include "TooltipBounds.h"   // rbtip::tooltipBounds — pure tooltip placement rule
+#include "TooltipBounds.h"   // rbtip::tooltipBounds - tooltip placement
 
 // The editor's lifecycle, input, the VBlank frame loop, layout and the paint dispatcher.
 // The draw routines live in PluginEditorHighway.cpp and PluginEditorLyrics.cpp, the
@@ -10,15 +10,11 @@
 // PluginEditorSpectrogram.cpp, and Save take with the stem tools in PluginEditorActions.cpp.
 
 // ─── Tooltip LookAndFeel ─────────────────────────────────────────────────────
-// Bumps tooltip font to 15pt, and nothing else. JUCE 7 has no getTooltipFont() virtual, so
-// both drawTooltip() and getTooltipBounds() have to be overridden to keep the size used to
-// place the box and the size used to draw it in sync.
-//
-// The placement rule must therefore stay identical to LookAndFeel_V2::getTooltipBounds —
-// it lives in rbtip::tooltipBounds (src/TooltipBounds.h), pure and unit-tested, precisely
-// because a hand-written variant of it here once dropped the vertical above/below flip and
-// put the box under the cursor, which flickers; TooltipBounds.h has the full story.
-// Applied to the editor's TooltipWindow so it covers main panel + settings popup.
+// Enlarges the tooltip font to 15 pt. JUCE 7 has no getTooltipFont(), so getTooltipBounds()
+// and drawTooltip() are both overridden to measure and draw at the same size. Placement is
+// rbtip::tooltipBounds, the same rule as LookAndFeel_V2: the box must never contain the
+// cursor, or the tooltip flickers. Used by the editor's TooltipWindow, so it covers the
+// main panel and every popup.
 
 struct TooltipLAF : public juce::LookAndFeel_V4
 {
@@ -211,12 +207,11 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
         cbs.setPitchTol        = [safe] (int v)    { if (safe) { safe->pitchTolCents = juce::jlimit (25, 100, v); safe->audioProcessor.savedPitchTolCents = safe->pitchTolCents; } };
         cbs.initPitchTrail     = pitchTrailOn;
         cbs.setPitchTrail      = [safe] (bool v)   { if (safe) { safe->pitchTrailOn = v; safe->audioProcessor.savedPitchTrail = v; safe->repaint(); } };
-        // Lives on the processor (the audio thread reads it), so there is no editor-side
-        // mirror to update — just the live value and a repaint, since the guard's visuals
-        // appear and disappear with the mode.
+        // Lives on the processor (the audio thread reads it): set it there and repaint, since
+        // the guard's visuals come and go with the mode.
         cbs.initOctaveGuard    = audioProcessor.octaveGuard.load (std::memory_order_relaxed);
         cbs.setOctaveGuard     = [safe] (int v)    { if (safe) { safe->audioProcessor.octaveGuard.store (juce::jlimit (0, 2, v), std::memory_order_relaxed); safe->repaint(); } };
-        // Stored as a fraction, shown as a percentage — the same units the stats chip
+        // Stored as a fraction, shown as a percentage - the same units the stats chip
         // prints, so a number seen there can be dialled in directly.
         cbs.initOctaveThresh   = juce::roundToInt (audioProcessor.octaveThreshold.load (std::memory_order_relaxed) * 100.0f);
         cbs.setOctaveThresh    = [safe] (int v)    { if (safe) { safe->audioProcessor.octaveThreshold.store (juce::jlimit (RBVocalSingAudioProcessor::kOctaveThresholdMin, RBVocalSingAudioProcessor::kOctaveThresholdMax, (float) v / 100.0f), std::memory_order_relaxed); safe->repaint(); } };
@@ -225,14 +220,10 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
 
         auto panel = std::make_unique<SettingsPanel> (audioProcessor, std::move (cbs));
 
-        // The popup must stay editor-parented (`this`) so it inherits the host's
-        // editor scale transform. A nullptr/desktop parent was tried twice
-        // (2026-07-18) to stop the panel clipping at small window heights and
-        // reverted both times: a desktop window does not inherit that transform, so its
-        // text rendered visibly smaller, and compensating with setTransform still
-        // rendered wrong on a mixed-DPI two-monitor setup. Instead the
-        // panel scrolls inside SettingsScroller when taller than the window (minus
-        // headroom for the CallOutBox border + arrow).
+        // Editor-parented (`this`) so the popup inherits the host's editor scale transform; a
+        // desktop-parented popup renders at the wrong size, worst on mixed-DPI setups. A panel
+        // taller than the window scrolls inside SettingsScroller instead (the height leaves
+        // headroom for the CallOutBox border and arrow).
         auto content = std::make_unique<SettingsScroller> (std::move (panel),
                                                            juce::jmax (100, getHeight() - 50));
         juce::CallOutBox::launchAsynchronously (
@@ -254,7 +245,7 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
         auto panel   = std::make_unique<AdvancedPanel> (audioProcessor);
         auto content = std::make_unique<SettingsScroller> (std::move (panel),
                                                            juce::jmax (100, getHeight() - 50));
-        // Editor-parented, exactly like the Settings popup — see the CallOutBox gotcha.
+        // Editor-parented, like the Settings popup.
         juce::CallOutBox::launchAsynchronously (std::move (content),
                                                 advancedButton.getBoundsInParent(),
                                                 this);
@@ -279,11 +270,10 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
     addAndMakeVisible (forwardBtn);
 
     // ── Actions button (take & stem popup) ────────────────────────────────────
-    // Stem, Analyse stem and Save take are one workflow, so they share one popup rather
-    // than three slots on the row; Allow edits joined them as its own section because a
-    // lone toggle button on the row read as half of a broken segmented pair. The panel
-    // owns the widgets and polls the predicates below, so nothing here outlives a
-    // dismissal.
+    // Stem readout, Analyse stem and Save take are one workflow, so they share one popup,
+    // with Allow edits and Align to audio as its NOTE EDITING section. The panel owns its
+    // widgets and polls the predicates in PluginEditorActions.cpp, so nothing here outlives
+    // a dismissal.
     actionsButton.setColour (juce::TextButton::buttonColourId,  juce::Colour (0xff2a2a2a));
     actionsButton.setColour (juce::TextButton::textColourOffId, juce::Colours::lightgrey);
     actionsButton.setTooltip ("Read the vocal stem on this track, analyse it into a take, "
@@ -325,7 +315,7 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
         auto panel   = std::make_unique<ActionsPanel> (std::move (cbs));
         auto content = std::make_unique<SettingsScroller> (std::move (panel),
                                                            juce::jmax (100, getHeight() - 50));
-        // Editor-parented, exactly like the Settings popup — see the CallOutBox gotcha.
+        // Editor-parented, like the Settings popup.
         juce::CallOutBox::launchAsynchronously (std::move (content),
                                                 actionsButton.getBoundsInParent(),
                                                 this);
@@ -412,7 +402,7 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
         auto panel   = std::make_unique<SpectrogramPanel> (std::move (cbs));
         auto content = std::make_unique<SettingsScroller> (std::move (panel),
                                                            juce::jmax (100, getHeight() - 50));
-        // Editor-parented, exactly like the Settings popup — see the CallOutBox gotcha.
+        // Editor-parented, like the Settings popup.
         juce::CallOutBox::launchAsynchronously (std::move (content),
                                                 spectrogramButton.getBoundsInParent(),
                                                 this);
@@ -427,7 +417,7 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
     // Pitch detection fixed to MPM.
     audioProcessor.pitchMethod.store (2, std::memory_order_relaxed);
 
-    // Mode persists in the processor across editor reopen — reflect it in the buttons.
+    // Mode persists in the processor across editor reopen - reflect it in the buttons.
     if (harmoniesMode())
     {
         vocalHarmBtn.setToggleState (true, juce::dontSendNotification);
@@ -470,13 +460,11 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
     tooltipLaf = std::make_unique<TooltipLAF>();
     tooltipWindow.setLookAndFeel (tooltipLaf.get());
     tooltipWindow.setMillisecondsBeforeTipAppears (600);
-    // JUCE marks a tooltip windowIgnoresMouseClicks only on its *desktop* path; an
-    // editor-parented one like ours is an ordinary child, so it would swallow a click on
-    // whatever it covers. Making it hit-test transparent also means it can never become
-    // the component under the mouse, which is the loop the placement rule already avoids
-    // (mouseEnter -> hideTip -> immediate re-show). Dismissal is unaffected: the tooltip
-    // gets mouseDown/mouseWheelMove from the global mouse listener it registers itself,
-    // not from hit-testing.
+    // JUCE makes a tooltip ignore mouse clicks only when it is desktop-parented. This tooltip
+    // is a child of the editor, so without this it would intercept clicks within its bounds
+    // and could become the component under the mouse, flickering as mouseEnter hides it and
+    // it immediately reappears. Dismissal is unaffected: the tooltip's global mouse listener
+    // receives mouseDown and mouseWheelMove.
     tooltipWindow.setInterceptsMouseClicks (false, false);
 
     setOpaque (true);
@@ -511,7 +499,7 @@ void RBVocalSingAudioProcessorEditor::applyLyricScale (float newScale)
 
     // Delta-based resize: grow/shrink by the strip-height change × visible strips so
     // a user-resized window keeps its custom height (unlike the vocal-mode toggles,
-    // which reset to the default). Capture the target height before setResizeLimits —
+    // which reset to the default). Capture the target height before setResizeLimits -
     // it clamps the current bounds to the new minimum, which would double-count the
     // delta when scaling up from the default height.
     const int nStrips = harmoniesMode() ? 2 : 1;
@@ -550,7 +538,7 @@ int RBVocalSingAudioProcessorEditor::hitTestNote (juce::Point<int> pt) const
         return (float) lastHighwayArea.getBottom() - ((float) p - lastFMinP + 0.5f) * lastNoteH;
     };
 
-    // Test in z-order — Main on top, then Harm2, then Harm3 (matches draw priority, so the
+    // Test in z-order - Main on top, then Harm2, then Harm3 (matches draw priority, so the
     // lead wins an overlap). In Solo mode only Main is visible.
     const VocalPart order[] = { VocalPart::Main, VocalPart::Harm2, VocalPart::Harm3 };
     const bool harm = harmoniesMode();
@@ -604,7 +592,7 @@ void RBVocalSingAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         }
     }
 
-    // Otherwise: seek the playhead (unchanged).
+    // Otherwise: seek the playhead.
     if (! audioProcessor.reaperApi.SetEditCurPos) return;
 
     // Map through the same calibrated time the highway is drawn with (and hitTestNote
@@ -623,11 +611,10 @@ void RBVocalSingAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
     // Up = higher pitch. Snap the vertical travel to whole semitones.
     const int delta = (int) std::lround ((double) (dragAnchorY - e.y) / (double) lastNoteH);
 
-    // Clamp to the visible lanes intersected with a safe singable band so a drag can never
+    // Clamp to the visible lanes intersected with a safe singable band, so a drag can never
     // land on a reserved marker pitch (kRangeShiftPitch, kLyricShiftPitch,
-    // kPhraseMarkerPitch/kOverdrivePitch, >= kFirstReservedPitch) and silently vanish on the
-    // next reload. The floor is one above the highest *low* marker, so it tracks
-    // kLyricShiftPitch rather than kRangeShiftPitch — pitch 1 is a marker too.
+    // kPhraseMarkerPitch/kOverdrivePitch, >= kFirstReservedPitch) and vanish on the next
+    // reload. The floor is one above the highest low marker, kLyricShiftPitch.
     const int lo = std::max ((int) std::ceil  (lastFMinP), kLyricShiftPitch + 1);
     const int hi = std::min ((int) std::floor (lastFMaxP), kFirstReservedPitch - 1);
     if (hi < lo) return;
@@ -675,7 +662,7 @@ bool RBVocalSingAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
 #if RB_PAINT_PROFILE
     // Profile builds: 'S' cycles fixed window-size presets so measurement-grid rows use
     // identical geometry across sessions (manual resizing isn't reproducible). Sits
-    // before the REAPER-API guard — resizing needs no API.
+    // before the REAPER-API guard - resizing needs no API.
     if (key.getTextCharacter() == 's' || key.getTextCharacter() == 'S')
     {
         const int defaultH = harmoniesMode() ? windowHHarm() : windowH();
@@ -778,10 +765,10 @@ void RBVocalSingAudioProcessorEditor::flashMsg (const juce::String& msg)
 
 void RBVocalSingAudioProcessorEditor::onFrame()
 {
-    // Counted before the throttle below, so this measures how often REAPER hands us the
-    // VBlank callback at all rather than how often we chose to act on it. That is the one
-    // signal here independent of what the picture is doing, and the only witness if the
-    // host stops dispatching to us during a drag.
+    // Counted before the throttle below, so this measures how often REAPER delivers the
+    // VBlank callback, not how often the throttle acts on it. It is the one signal here
+    // independent of the picture, and the only evidence if the host stops dispatching to the
+    // editor during a drag.
     ++frameTicks;
 
     // Playback-position changes, for the large-buffer hint. Per tick and ahead of the
@@ -809,14 +796,11 @@ void RBVocalSingAudioProcessorEditor::onFrame()
 
     const double paintBudgetFloor = reaperPriority ? (lastPaintSeconds * kBusyFactor) : 0.0;
 
-    // The gate the throttle below compares against. A Frame cap equal to the
-    // display refresh — the default 60 on a 60 Hz monitor, i.e. the common case — puts every
-    // VBlank within a few tens of microseconds of the target interval, so a strict
-    // comparison rejected roughly one in six and delivered ~50 fps for a 60 fps cap. The old
-    // modelled fps figure reported a contented 60 throughout and hid it; measuring delivery
-    // surfaced it immediately (2026-08-29). kFrameSlack is applied to the requested cap
-    // only, never to the REAPER-priority budget floor, which is a load-shedding limit rather
-    // than a cadence and must not be loosened.
+    // The gate the throttle below compares against. With a Frame cap equal to the display
+    // refresh (the common case: 60 on a 60 Hz monitor) every VBlank lands within microseconds
+    // of the interval, so a strict comparison would reject about one frame in six.
+    // kFrameSlack applies to the requested cap only, never to the REAPER-priority budget
+    // floor, which sheds load rather than setting a cadence.
     const double frameGate = juce::jmax (targetFrameInterval * (1.0 - kFrameSlack),
                                          paintBudgetFloor);
 
@@ -841,9 +825,8 @@ void RBVocalSingAudioProcessorEditor::onFrame()
         snapDelivered = deliveredNow;
         lastRateTicks = now;
 
-        // The best rate paint and the REAPER-priority budget allow. Still modelled, and
-        // deliberately so: it answers "what could we manage", which is a different
-        // question from "what did we manage" and is not observable by counting.
+        // The best rate paint and the REAPER-priority budget allow. Modelled rather than
+        // counted: it is the achievable rate, and only the delivered rate can be counted.
         const double capInterval = 1.0 / capFps();
         const double achievable  = juce::jmax (capInterval,
                                                reaperPriority ? (lastPaintSeconds * kBusyFactor)
@@ -931,18 +914,14 @@ void RBVocalSingAudioProcessorEditor::onFrame()
         {
             lastPollTicks = now;
 
-            // The REAPER handover can complete after the editor is constructed, so the
-            // constructor's one-time "Allow edits" enablement may have seen a not-yet-
-            // loaded API. Re-evaluate here (two pointer checks) so the toggle wakes up
-            // without a close/reopen. (2026-07 code review, 1.3)
-            // Greying the toggle is the popup's job (it polls canEditNow); this is the
-            // separate one of forcing the *mode* off if the write API goes away, which
-            // must happen whether or not the popup is open — otherwise a highway click
-            // would still try to drag a note.
+            // The REAPER handover can finish after the editor is built, so this is re-checked here
+            // rather than once in the constructor. Greying the toggle is the popup's job (it polls
+            // canEditNow); this forces the *mode* off if the write API goes away, whether or not
+            // the popup is open, so a highway click cannot try to drag a note.
             if (editMode && ! canEditNow())
                 editMode = false;
 
-            // Suppress chart reload while a pitch drag is in flight — a rebuild would
+            // Suppress chart reload while a pitch drag is in flight - a rebuild would
             // invalidate the dragged note's index mid-drag. mouseUp forces a clean
             // re-sync afterwards by setting lastStateCount = -1.
             if (! dragActive && audioProcessor.reaperApi.GetProjectStateChangeCount)
@@ -960,7 +939,7 @@ void RBVocalSingAudioProcessorEditor::onFrame()
 
             // Playing = bit 0 set and NOT paused (bit 1). REAPER can report paused
             // playback with both bits set; a paused transport must never count as
-            // playing here — audio isn't running, so no sung time can accumulate and
+            // playing here - audio isn't running, so no sung time can accumulate and
             // the deferred highlight reset must not fire on paused cursor moves.
             const bool nowPlaying = (playState & 1) != 0 && (playState & 2) == 0;
 
@@ -998,7 +977,7 @@ void RBVocalSingAudioProcessorEditor::onFrame()
 
             // Reads only when the cursor has actually moved, so parking costs nothing;
             // scrubbing costs one 150 ms analysis per poll tick. Deliberately inside the
-            // poll gate rather than the frame loop — at 60 fps this would be three times
+            // poll gate rather than the frame loop - at 60 fps this would be three times
             // the live detector's work for no extra information.
             if (stemReadoutActive())
                 updateStemReadout();
@@ -1061,14 +1040,11 @@ void RBVocalSingAudioProcessorEditor::onFrame()
     frameWarnActive = juce::Time::getMillisecondCounterHiRes() * 0.001 < frameWarnUntil;
     bufferHintActive = juce::Time::getMillisecondCounterHiRes() * 0.001 < bufferHintUntil;
 
-    // Octave-guard chip persistence. Rival evidence arrives per hop (~94/s) and a note can
-    // easily produce a rival on one hop and none on the next, so the chip was changing
-    // faster than the number could be read. Latch each real reading and keep showing it for
-    // kOctChipHoldSec — the value still updates live while readings keep arriving, so a
-    // genuinely fluctuating number still moves; only the *gaps* are bridged. Held across
-    // unvoiced hops too, which is the other half of the flicker (brief consonants would
-    // otherwise blank the chip entirely). Wall clock, like the message-bar flash: this is a
-    // legibility effect, so it belongs on the reader's clock rather than the project's.
+    // Octave-guard chip hold. Rival evidence arrives per hop (~94/s) and comes and goes from
+    // one hop to the next, faster than a number can be read. Each real reading is latched and
+    // shown for kOctChipHoldSec; readings that keep arriving still update it live, so only
+    // the gaps are bridged, unvoiced hops (consonants) included. Wall clock, like the
+    // message-bar flash: the hold is for the reader.
     const double nowSec = juce::Time::getMillisecondCounterHiRes() * 0.001;
     float heardPitch = -1.0f;
     {
@@ -1168,41 +1144,24 @@ void RBVocalSingAudioProcessorEditor::onFrame()
         lastPaintOctVisible = octChipVisible;
         lastPaintOctDash    = octChipDashVisible;
 
-        // Dirty only the dynamic areas — controls panel is static widgets that repaint themselves
+        // Dirty only the dynamic areas - controls panel is static widgets that repaint themselves
         ++paintsRequested;
         repaint (getLocalBounds().withBottom (getHeight() - kControlsH));
 
-        // Draw it now instead of waiting for Windows to feel like it.
+        // Draw now instead of waiting for WM_PAINT. repaint() only queues the region, and
+        // Windows sends WM_PAINT only once the thread's message queue is otherwise empty. The
+        // editor is a child window on REAPER's UI thread, so a playhead drag would freeze the
+        // highway for the length of the drag. performAnyPendingRepaintsNow() flushes the region
+        // and fetches the paint with a filtered PeekMessage, which skips that ordering; JUCE
+        // documents it for plugins whose host owns the event loop.
         //
-        // repaint() only queues the region; the peer flushes it to InvalidateRect at the next
-        // VBlank and the drawing then waits for WM_PAINT, which Windows synthesizes only once
-        // the thread's message queue is otherwise empty. Our editor is a child window on
-        // REAPER's UI thread, so dragging the playhead floods that queue and the highway can
-        // sit frozen for the length of the drag. performAnyPendingRepaintsNow() flushes the
-        // deferred region and then retrieves the paint with a *filtered* PeekMessage, which
-        // is not subject to that ordering. JUCE documents the method for precisely this case:
-        // "mainly for special purposes like supporting audio plugins where the host's event
-        // loop is out of our control".
+        // Inside the idle gate and after the frame throttle, so it only forces frames already
+        // decided on. Skipped under OpenGL, which never waits on WM_PAINT, and under REAPER
+        // priority: that switch means "yield the UI thread to the host", and this is the one
+        // thing here that takes host time back.
         //
-        // This is inside the idle gate and downstream of the frame throttle, so it forces at
-        // most the frames we had already decided to draw — the Frame cap and the
-        // REAPER-priority budget still govern the rate. What changes is that a frame we asked
-        // for actually happens, instead of being coalesced away while the host is busy.
-        //
-        // Skipped under OpenGL, which renders from its own thread and never waits on
-        // WM_PAINT.
-        //
-        // Also skipped under **REAPER priority**, which is the escape hatch rather than a
-        // new setting. That switch already means "yield the shared UI thread to the host",
-        // and forcing a paint is the one thing here that takes host time back — so the two
-        // belong together. Measured on one rig as costing REAPER nothing, but that is one
-        // rig, and a user whose machine does suffer already has the switch they would reach
-        // for. A dedicated toggle was considered and dropped: a fix that only works for
-        // people who find and enable it is mostly a fix nobody gets.
-        //
-        // MUST BE THE LAST STATEMENT. PeekMessage can dispatch sent messages, so the editor
-        // can be destroyed inside this call — JUCE guards its own component with a
-        // WeakReference. Touch no member afterwards.
+        // MUST BE THE LAST STATEMENT. PeekMessage can dispatch sent messages, so the editor can
+        // be destroyed inside this call. Touch no member afterwards.
         if (! reaperPriority && ! glContext.isAttached())
             if (auto* peer = getPeer())
                 peer->performAnyPendingRepaintsNow();
@@ -1276,16 +1235,12 @@ void RBVocalSingAudioProcessorEditor::resized()
     forwardBtn    .setBounds (settingsX + kBtnW + kNavGap, rowY, kNavW, kRowH);
 
     // ── Row 2: the three popups, one per column ──────────────────────────────
-    // Spectrogram (the heatmap), Actions (the take/stem chain plus note editing) and
-    // Advanced (expert tuning), each centred in its third so all sit on a column
-    // established by row 1. Row 2 carries popups only: two earlier iterations put working
-    // controls here and both read as half of a broken segmented pair. The left third stood
-    // empty until the spectrogram, for the same reason — an empty column is quieter than a
-    // wrong one, and a popup button is not a wrong one.
+    // Spectrogram, Actions and Advanced, each centred in its third so it sits on a column
+    // row 1 established. Row 2 holds popup buttons only: a working control here reads as
+    // half of a segmented pair like the ones on row 1.
     //
-    // The right third's centre is also settingsX, because row 1's nav group is itself
-    // centred there — so Advanced lands directly under Settings, which is what we want
-    // (two popups, one corner). Asserted rather than assumed: see the jassert.
+    // The right third's centre is settingsX, since row 1's nav group is centred there, so
+    // Advanced lands directly under Settings. The jassert below holds that.
     {
         const auto slotFor = [&] (int third)
         {
@@ -1325,9 +1280,9 @@ void RBVocalSingAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (kControlsBg);
     g.fillRect  (juce::Rectangle<int> (0, getHeight() - kControlsH, getWidth(), kControlsH));
 
-    // Every band chains off getHighwayArea() so paint() can't drift from the layout
-    // used by resized() and mouse hit-testing (2026-07 code review, 2.6). The top strip is
-    // whatever sits above the highway — empty in Solo mode.
+    // Every band chains off getHighwayArea(), so paint() cannot drift from the layout
+    // resized() and mouse hit-testing use. The top strip is whatever sits above the
+    // highway: empty in Solo mode.
     const auto highwayArea = getHighwayArea();
     const auto topArea     = getLocalBounds().withBottom (highwayArea.getY());
     const auto lyricArea   = juce::Rectangle<int> (0, highwayArea.getBottom(), getWidth(), lyricStripH());
@@ -1339,7 +1294,7 @@ void RBVocalSingAudioProcessorEditor::paint (juce::Graphics& g)
 
     // Per-section timing (RB_PAINT_PROFILE builds only): accumulate raw ms per section
     // this frame, folded into the prof* EMAs after the draws. The whole-paint EMA at
-    // the bottom (lastPaintSeconds — the duty-cycle cap's input) stays untouched.
+    // the bottom (lastPaintSeconds - the duty-cycle cap's input) stays untouched.
 #if RB_PAINT_PROFILE
     auto timed = [] (double& accumMs, auto&& drawFn)
     {

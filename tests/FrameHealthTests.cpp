@@ -1,10 +1,7 @@
 #include "FrameHealth.h"
 #include <catch2/catch_test_macros.hpp>
 
-// rbperf::classifyFrames — the frame-health rule. Pure, so these run without an editor.
-// Background: the 2026-08-29 scrub-redraw investigation, which found that dragging
-// REAPER's playhead starves the plugin's redraws on the CPU renderer while the old
-// modelled fps figure cheerfully reported 60.
+// rbperf::classifyFrames - the frame-health rule. Pure, so these run without an editor.
 
 using rbperf::FrameStats;
 using rbperf::FrameVerdict;
@@ -59,7 +56,7 @@ TEST_CASE ("frame health: an idle transport is not starving", "[frames]")
 
 TEST_CASE ("frame health: a low Frame cap that is being honoured is not a fault", "[frames]")
 {
-    // The user asked for 20 fps and is getting 20. Nothing here is wrong, and the tick
+    // A 20 fps cap delivering 20 fps. Nothing here is wrong, and the tick
     // rate legitimately runs far above the cap because onFrame() is throttled, not the
     // VBlank. The tick test must measure against the cap, never the other way round.
     FrameStats s;
@@ -114,17 +111,9 @@ TEST_CASE ("frame health: repaints asked for and not delivered read as starved",
 
 TEST_CASE ("frame health: a low tick rate on its own is not a fault", "[frames]")
 {
-    // Regression for a rule that was deliberately REMOVED (2026-08-29). There used to be a
-    // StarvedThread verdict keyed on tickFps < 0.5 * capFps: REAPER dispatching our VBlank
-    // callback so rarely that we never even asked for frames.
-    //
-    // The forced redraw in onFrame() changed what a tick means. Every tick we do get now
-    // produces a real frame on screen, so a low tick rate no longer predicts a bad picture -
-    // and left in, the rule fired through every playhead drag on a rig whose highway was
-    // tracking the drag perfectly well, on the OpenGL renderer too, where its advice
-    // ("switch to OpenGL") was nonsense.
-    //
-    // So: ticks far below the cap, every requested frame delivered, must be Healthy.
+    // A low tick rate is not a fault on its own: the forced redraw in onFrame() turns every
+    // tick into a frame on screen, so a low tick rate does not predict a bad picture. Ticks
+    // far below the cap, with every requested frame delivered, must be Healthy.
     FrameStats s;
     s.capFps        = 60.0;
     s.achievableFps = 60.0;
@@ -149,8 +138,8 @@ TEST_CASE ("frame health: slow paint outranks starvation when both are true", "[
 }
 
 // ── Large audio buffer: rbperf::deliverableFps / positionLimited / BufferLimitStreak ──
-// Found 2026-11-12 on Linux: a 4096-sample buffer reported ~12 positions a second, so the
-// highway ran at 12 fps while classifyFrames correctly saw nothing wrong.
+// A 4096-sample buffer reports ~12 positions a second, so the highway runs at 12 fps while
+// classifyFrames correctly sees nothing wrong.
 
 using rbperf::deliverableFps;
 using rbperf::positionLimited;

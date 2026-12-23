@@ -1221,74 +1221,59 @@ void RBVocalSingAudioProcessorEditor::openMidiFile()
 void RBVocalSingAudioProcessorEditor::resized()
 {
     const int panelW = std::min (getWidth(), kWindowW);
-    static constexpr int kRowH      = 28;
-    static constexpr int kVocalSegW = 95;   // "Harmonies" is wider; "Solo" matches
-    static constexpr int kLyricSegW = 85;   // "Scrolling" is wider; "Static" matches
-    static constexpr int kBtnW      = 100;
+    static constexpr int kRowH = 28;
+    static constexpr int kSegW = 95;    // one segment of a pair: fits "Harmonies" and "Scrolling"
+    static constexpr int kBtnW = 100;
 
     const int thirdW = panelW / 3;
     const int bandTop = getHeight() - kControlsH;
     const int rowY    = bandTop + (kControlsRowH - kRowH) / 2;                  // row 1
     const int rowY2   = bandTop + kControlsRowH + (kControlsRowH - kRowH) / 2;  // row 2
 
-    // ── Left third: Vocal pair centred ───────────────────────────────────────
-    {
-        const auto slot = juce::Rectangle<int> (0, rowY, thirdW, kRowH);
-        const auto area = slot.withSizeKeepingCentre (2 * kVocalSegW, kRowH);
-        vocalSoloBtn.setBounds (area.withWidth (kVocalSegW));
-        vocalHarmBtn.setBounds (area.withWidth (kVocalSegW).withX (area.getX() + kVocalSegW));
-    }
+    // Three columns, each centred in its third and shared by both rows, so every control
+    // sits under the one it belongs with: presentation on the left (Vocal Mode over Lyric
+    // Mode), help with charting in the middle (Spectrogram over Actions, with the seek
+    // buttons), settings on the right (Settings over Detection).
 
-    // ── Middle third: Lyric pair centred ─────────────────────────────────────
+    // ── Left third: the two mode pairs, one segment width so their edges line up ──
+    auto placePair = [&] (juce::TextButton& a, juce::TextButton& b, int y)
     {
-        const auto slot = juce::Rectangle<int> (thirdW, rowY, thirdW, kRowH);
-        const auto area = slot.withSizeKeepingCentre (2 * kLyricSegW, kRowH);
-        lyricScrollBtn.setBounds (area.withWidth (kLyricSegW));
-        lyricStaticBtn.setBounds (area.withWidth (kLyricSegW).withX (area.getX() + kLyricSegW));
-    }
+        const auto area = juce::Rectangle<int> (0, y, thirdW, kRowH)
+                              .withSizeKeepingCentre (2 * kSegW, kRowH);
+        a.setBounds (area.withWidth (kSegW));
+        b.setBounds (area.withWidth (kSegW).withX (area.getX() + kSegW));
+    };
+    placePair (vocalSoloBtn,   vocalHarmBtn,   rowY);
+    placePair (lyricScrollBtn, lyricStaticBtn, rowY2);
 
-    // ── Right third: [<< 38px][4px][Settings 100px][4px][>> 38px] centred ───
-    // settingsX is hoisted out of the setBounds call because row 2 aligns Detection to it.
-    // Two literals that happened to agree would drift the moment this group is retuned.
+    // ── The popup buttons, kBtnW wide and centred in their third ─────────────
+    // Centred in the same third, a button lines up with the one above or below it.
+    const auto slotFor = [&] (int third, int y)
+    {
+        return juce::Rectangle<int> (third * thirdW, y, thirdW, kRowH)
+                   .withSizeKeepingCentre (kBtnW, kRowH);
+    };
+
+    spectrogramButton.setBounds (slotFor (1, rowY));
+    actionsButton    .setBounds (slotFor (1, rowY2));
+    settingsButton   .setBounds (slotFor (2, rowY));
+    detectionButton  .setBounds (slotFor (2, rowY2));
+
+    // ── The 5 s seek buttons either side of Actions: [<<] [Actions] [>>] ──────
+    // Placed off Actions' own bounds, so the group stays symmetric about the column and
+    // Actions stays under Spectrogram. The whole group must fit the third.
     static constexpr int kNavW   = 38;
     static constexpr int kNavGap = 4;
-    const int settingsX = [&]
-    {
-        const int groupW = kNavW + kNavGap + kBtnW + kNavGap + kNavW;
-        const int slotX  = 2 * thirdW;
-        return slotX + (thirdW - groupW) / 2 + kNavW + kNavGap;
-    }();
+    jassert (2 * (kNavW + kNavGap) + kBtnW <= thirdW);
+    const auto actions = actionsButton.getBounds();
+    rewindBtn .setBounds (actions.getX() - kNavGap - kNavW, rowY2, kNavW, kRowH);
+    forwardBtn.setBounds (actions.getRight() + kNavGap,     rowY2, kNavW, kRowH);
 
-    rewindBtn     .setBounds (settingsX - kNavGap - kNavW, rowY, kNavW, kRowH);
-    settingsButton.setBounds (settingsX,                   rowY, kBtnW, kRowH);
-    forwardBtn    .setBounds (settingsX + kBtnW + kNavGap, rowY, kNavW, kRowH);
-
-    // ── Row 2: the three popups, one per column ──────────────────────────────
-    // Spectrogram, Actions and Detection, each centred in its third so it sits on a column
-    // row 1 established. Row 2 holds popup buttons only: a working control here reads as
-    // half of a segmented pair like the ones on row 1.
-    //
-    // The right third's centre is settingsX, since row 1's nav group is centred there, so
-    // Detection lands directly under Settings. The jassert below holds that.
-    {
-        const auto slotFor = [&] (int third)
-        {
-            return juce::Rectangle<int> (third * thirdW, rowY2, thirdW, kRowH)
-                       .withSizeKeepingCentre (kBtnW, kRowH);
-        };
-
-        spectrogramButton.setBounds (slotFor (0));
-        actionsButton    .setBounds (slotFor (1));
-        detectionButton  .setBounds (slotFor (2));
-
-        jassert (detectionButton.getX() == settingsX);   // Detection must sit under Settings
-
-        // Straddling the button's top-right corner, where it reads as part of the button
-        // without covering its text.
-        constexpr int kBadge = 14;
-        specBadge.setBounds (spectrogramButton.getRight() - kBadge + 5,
-                             spectrogramButton.getY() - 5, kBadge, kBadge);
-    }
+    // The "!" badge straddles the Spectrogram button's top-right corner, where it reads as
+    // part of the button without covering its text.
+    constexpr int kBadge = 14;
+    specBadge.setBounds (spectrogramButton.getRight() - kBadge + 5,
+                         spectrogramButton.getY() - 5, kBadge, kBadge);
 
     placeConfirm();
 }

@@ -117,7 +117,7 @@ From top to bottom:
 | **Stats panel**         | The project time from REAPER's transport, your live pitch (note name, MIDI number, Hz), and the traffic light.                                                 |
 | **Status bar**          | Faint diagnostics: `N fps \| REAPER priority: on/off \| renderer: CPU/GPU \| calib: X ms`. The fps figure counts frames actually drawn, and reads `--` when nothing needs drawing.                                                                     |
 | **Message bar**         | The chart status (e.g. "Loaded N notes from …"). Turns into an amber ⚠ warning if frames start dropping, and shows `Building spectrogram... N%` while a [spectrogram](#spectrogram) is being built. |
-| **Control bar**         | Two rows: Vocal Mode, Lyric Mode and the transport buttons with **Settings** on top; the **Spectrogram**, **Actions** and **Detection** popups below — see [Controls](#controls).                                    |
+| **Control bar**         | Two rows in three columns: Vocal Mode over Lyric Mode; **Spectrogram** over **Actions** with the `<<` / `>>` seek buttons; **Settings** over **Detection** — see [Controls](#controls). |
 
 ### The note highway
 
@@ -225,16 +225,16 @@ The control bar along the bottom keeps only the things you reach for constantly;
 
 ### Bottom control bar
 
-The top row is the modes and the transport; the bottom row is three popups, with **Detection** sitting directly under **Settings**. Anything you set once rather than reach for constantly lives inside a popup.
+Three columns, two rows: how the chart is presented on the left (Vocal Mode over Lyric Mode), the charting help in the middle (**Spectrogram** over **Actions**, with the `<<` / `>>` seek buttons either side of it), and settings on the right (**Settings** over **Detection**). Anything you set once rather than reach for constantly lives inside a popup.
 
 | Control            | Row | Default   | What it does                                                                                                            |
 | ------------------ | --- | --------- | --------------------------------------------------------------------------------------------------------------------- |
 | **Vocal Mode**     | 1   | Solo      | Solo (`PART VOCALS`) or Harmonies (`HARM1`/`HARM2`/`HARM3`). Switching re-reads the chart; the window grows by one strip in Harmonies. |
-| **Lyric Mode**     | 1   | Scrolling | Scrolling lyrics (move with the highway) or Static (laid out on the phrase grid).                                      |
-| **`<<` / `>>`**    | 1   | —         | Jump the playhead back / forward 5 seconds (same as the Left / Right arrow keys).                                      |
-| **Settings**       | 1   | —         | Opens the settings popup below.                                                                                        |
-| **Spectrogram**    | 2   | —         | Opens the heatmap popup — see [Spectrogram](#spectrogram). A **!** on the button means the heatmap is out of date or the chart notes are hidden. |
+| **Lyric Mode**     | 2   | Scrolling | Scrolling lyrics (move with the highway) or Static (laid out on the phrase grid).                                      |
+| **Spectrogram**    | 1   | —         | Opens the heatmap popup — see [Spectrogram](#spectrogram). A **!** on the button means the heatmap is out of date or the chart notes are hidden. |
 | **Actions**        | 2   | —         | Opens the take, stem and note-editing popup — see [Actions popup](#actions-popup).                                      |
+| **`<<` / `>>`**    | 2   | —         | Jump the playhead back / forward 5 seconds (same as the Left / Right arrow keys).                                      |
+| **Settings**       | 1   | —         | Opens the settings popup below.                                                                                        |
 | **Detection**      | 2   | —         | Opens expert tuning for the pitch detector and Save take, off by default.                                               |
 
 ### Actions popup
@@ -335,7 +335,7 @@ The button is greyed out while playing, when no take is on screen yet, outside R
 
 Notes on the mode: it reads the track's **media items**, so it is unaffected by any FX on that track, and it needs a REAPER new enough to expose the audio-accessor API (the toggle stays greyed out otherwise). It only applies while **stopped** — during playback the stem reaches the plugin as ordinary audio and the normal path is already correct. Silence, or a gap between items, reads as silence rather than holding the previous note.
 
-**Detection tuning (expert, off by default).** The **Detection** button on the second row of the bottom bar opens tuning for the pitch detector — MPM, the McLeod Pitch Method, behind the arrowhead, the pitch trail, the gold, **Stem readout** and **Analyse stem** — and for how **Save take** cuts the trail into notes. It is meant for rough material — AI-separated stems, mostly, where letting a little too much through beats missing notes — and does not touch the spectrogram, which has its own settings. Everything in it sits behind one **Enable custom tuning** switch that starts off, and while it is off the plugin uses its standard, tested settings no matter what the sliders say. The sliders grey out to make that obvious. **Restore** puts them back to the shipped values and leaves the switch alone.
+**Detection tuning (expert, off by default).** The **Detection** button (control bar, under **Settings**) opens tuning for the pitch detector — MPM, the McLeod Pitch Method, behind the arrowhead, the pitch trail, the gold, **Stem readout** and **Analyse stem** — and for how **Save take** cuts the trail into notes. It is meant for rough material — AI-separated stems, mostly, where letting a little too much through beats missing notes — and does not touch the spectrogram, which has its own settings. Everything in it sits behind one **Enable custom tuning** switch that starts off, and while it is off the plugin uses its standard, tested settings no matter what the sliders say. The sliders grey out to make that obvious. **Restore** puts them back to the shipped values and leaves the switch alone.
 
 | Control | What it does |
 | --- | --- |
@@ -366,7 +366,7 @@ REAPER only, and it needs a REAPER new enough to read track audio (the same as *
 
 **Setting up.** Put the plugin on the track that holds the vocal stem. The spectrogram reads that track's **audio items** directly — not the live input, and not affected by any FX on the track — so it shows what is *ahead* of the playhead and works while stopped. A track with only MIDI items has no audio to show; the popup says so in amber. Drop an audio item onto it and the spectrogram starts building on its own.
 
-**Turning it on.** Click **Spectrogram** (bottom row, left) and tick **Show spectrogram**.
+**Turning it on.** Click **Spectrogram** (control bar, top of the middle column) and tick **Show spectrogram**.
 
 - The part on screen is analysed first, then the rest of the song in the background. A thin bar along the top of the highway and a percentage in the message bar show the progress. A four-minute song takes a few seconds while stopped (just under 4 s on a desktop with the default **Combined** resolution, 2–3 s with the others), longer while playing. REAPER and the plugin both stay usable meanwhile.
 - While it is shown, note bars draw see-through with an outline, and the gold on sung notes is see-through too, so the heat underneath stays visible.

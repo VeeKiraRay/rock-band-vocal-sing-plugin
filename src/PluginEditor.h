@@ -138,10 +138,8 @@ private:
     juce::TextButton rewindBtn      { "<<" };
     juce::TextButton forwardBtn     { ">>" };
     juce::TextButton spectrogramButton { "Spectrogram" };
-    // Row 2 is the three popups: Spectrogram in the left third, Actions in the middle,
-    // Detection in the right one (under Settings). The left third stood empty until the
-    // spectrogram arrived, because every earlier candidate was either a mode that belongs
-    // in a panel or a lone button that read as a broken pair; a popup button is neither.
+    // The control bar is three columns over two rows (resized() lays them out): Vocal over
+    // Lyric Mode, Spectrogram over Actions with the seek buttons, and Settings over Detection.
 
     // The "!" on the Spectrogram button while its heatmap is out of date. Its own child laid
     // over the button's corner rather than button text: "Spectrogram !" does not fit the

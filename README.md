@@ -115,7 +115,7 @@ From top to bottom:
 | **Note highway**        | The scrolling chart. Notes move right-to-left; the playhead is fixed at 30% from the left. A white arrowhead marks your live detected pitch.                   |
 | **Bottom lyric strip**  | The Main (HARM1 / Solo) lyrics, below the highway.                                                                                                             |
 | **Stats panel**         | The project time from REAPER's transport, your live pitch (note name, MIDI number, Hz), and the traffic light.                                                 |
-| **Status bar**          | Faint diagnostics: `N fps \| REAPER priority: on/off \| renderer: CPU/GPU \| calib: X ms`. The fps figure counts frames actually drawn, and reads `--` when nothing needs drawing.                                                                     |
+| **Status bar**          | Faint diagnostics: `N fps \| REAPER priority: on/off \| renderer: CPU/GPU \| calib: out/in ms \| rate: 1.00 \| lead: N ms auto`. The fps figure counts frames actually drawn, and reads `--` when nothing needs drawing. **calib** is Output / Input calib from Settings. **rate** is REAPER's play rate (`[N/A]` where it cannot be changed from the plugin). **lead** (REAPER only) is how far REAPER processes audio ahead of what you hear: `auto` while **Compensate REAPER latency** corrects for it, `off` when it is only measured, `--` until something has played. |
 | **Message bar**         | The chart status (e.g. "Loaded N notes from …"). Turns into an amber ⚠ warning if frames start dropping, and shows `Building spectrogram... N%` while a [spectrogram](#spectrogram) is being built. |
 | **Control bar**         | Two rows in three columns: Vocal Mode over Lyric Mode; **Spectrogram** over **Actions** with the `<<` / `>>` seek buttons; **Settings** over **Detection** — see [Controls](#controls). |
 
@@ -360,7 +360,7 @@ This is the fastest route to a draft chart: load the stem, then work straight do
 
 ## Spectrogram
 
-The plugin can draw a **spectrogram** — a heatmap of the vocal audio, like REAPER's own spectrogram view — as the highway's background, lined up with the chart. It is there for three jobs:
+The plugin can draw a **spectrogram** — a heatmap of the vocal audio, like REAPER's own spectrogram view — as the highway's background, lined up with the chart. It is there for four jobs:
 
 - **Note length** — where a vowel starts and stops, against the bar charted for it.
 - **Pitch** — each lane is one semitone, so a sung note's lowest bright line sits on its own lane. The lines above it are the same voice's overtones (12, 19 and 24 lanes up), not other notes.
@@ -368,6 +368,8 @@ The plugin can draw a **spectrogram** — a heatmap of the vocal audio, like REA
 - **Checking the chart** — **Compare to audio** marks every note with whether the audio has that pitch, and can align notes to it; see [Comparing the chart to the audio](#comparing-the-chart-to-the-audio).
 
 REAPER only, and it needs a REAPER new enough to read track audio (the same as **Stem readout**).
+
+![Spectrogram behind the highway](assets/spectrogram.jpg)
 
 **Setting up.** Put the plugin on the track that holds the vocal stem. The spectrogram reads that track's **audio items** directly — not the live input, and not affected by any FX on the track — so it shows what is *ahead* of the playhead and works while stopped. A track with only MIDI items has no audio to show; the popup says so in amber. Drop an audio item onto it and the spectrogram starts building on its own.
 
@@ -400,6 +402,8 @@ REAPER only, and it needs a REAPER new enough to read track audio (the same as *
 ### Comparing the chart to the audio
 
 **Compare to audio**, under **CHART NOTES** in the Spectrogram popup, marks each note with what the spectrogram holds at its pitch. It answers one question per note: *does the stem have a voice at this pitch during the note, and if not, where is the voice?* It is evidence from the audio — a second opinion beside the gold from the pitch detector — not a score, and not a verdict on the chart. It cannot tell which singer it heard, and it does not look for singing that has no note charted.
+
+![Compare to audio strips and the cursor readout](assets/compare-to-audio.jpg)
 
 It covers every part (Solo and Harmonies) over the whole song — ahead of the playhead and while stopped — as soon as the spectrogram has analysed that stretch. It applies only while the spectrogram is shown and, like the other switches there, is off again the next time the project is opened. A note dragged with [Allow edits](#editing-note-pitches) is checked again as it moves, so you can drag until its strip turns green.
 

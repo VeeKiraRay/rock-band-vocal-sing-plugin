@@ -44,9 +44,9 @@ public:
         : cbs (std::move (c))
     {
         static const juce::String kTipStem =
-            "Read the vocal stem on this track instead of the microphone. While stopped, "
-            "move the edit cursor and the pitch readout follows the stem under it - no "
-            "playback needed.";
+            "Read the vocal stem on this track instead of the microphone.\n\n"
+            "While stopped, move the edit cursor and the pitch readout follows the "
+            "stem under it - no playback needed.";
         static const juce::String kTipAnalyse =
             "Read the whole stem on this track and fill the pitch trail from it, without "
             "playing anything. Then press Save take to write it out as a reference MIDI.";
@@ -103,8 +103,8 @@ public:
         // workflow, and a set-once one - which is why it lives in here at all instead of
         // taking a permanent slot on the controls row.
         static const juce::String kTipEdit =
-            "Drag a note bar up/down on the highway to change its pitch. Off: clicking "
-            "the highway only moves the playhead.";
+            "On: drag a note bar up or down on the highway to change its pitch.\n"
+            "Off: clicking the highway only moves the playhead.";
 
         setupHeader (editHeader, "NOTE EDITING");
         setupLabel (editLabel, "Allow edits", kTipEdit);
@@ -116,9 +116,10 @@ public:
         };
 
         static const juce::String kTipAlign =
-            "Move the notes the chart check finds off to the pitch the audio shows. A "
-            "confirmation lists how many first, and one undo reverts it. Needs Allow edits, "
-            "Solo mode, and Compare to audio on a built spectrogram.";
+            "Move the notes the chart check finds off to the pitch the audio shows. "
+            "A confirmation lists how many first, and one undo reverts it.\n\n"
+            "Needs Allow edits, Solo mode, and Compare to audio on a built "
+            "spectrogram.";
         setupLabel (alignLabel, "Pitches", kTipAlign);
         stylePopupBtn (alignBtn, kTipAlign);
         alignBtn.onClick = [this]

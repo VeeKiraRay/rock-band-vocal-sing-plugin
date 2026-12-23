@@ -15,32 +15,52 @@
 // and Save take with the stem tools in PluginEditorActions.cpp.
 
 // ─── Tooltip LookAndFeel ─────────────────────────────────────────────────────
-// Enlarges the tooltip font to 15 pt. JUCE 7 has no getTooltipFont(), so getTooltipBounds()
-// and drawTooltip() are both overridden to measure and draw at the same size. Placement is
-// rbtip::tooltipBounds, the same rule as LookAndFeel_V2: the box must never contain the
-// cursor, or the tooltip flickers. Used by the editor's TooltipWindow, so it covers the
-// main panel and every popup.
+// Tooltip text: 15 pt, left-aligned, wrapped at rbtip::kTextWrapW inside rbtip::kPadX /
+// kPadY margins. A blank line in a tooltip's text separates paragraphs and draws as a
+// half-height gap; a single newline is a plain line break. JUCE 7 has no getTooltipFont(),
+// so getTooltipBounds() and drawTooltip() are both overridden to measure and draw the same
+// layout. Placement is rbtip::tooltipBounds, the same rule as LookAndFeel_V2: the box must
+// never contain the cursor, or the tooltip flickers. Used by the editor's TooltipWindow, so
+// it covers the main panel and every popup.
 
 struct TooltipLAF : public juce::LookAndFeel_V4
 {
-    static constexpr float kTipFont = 15.0f;
+    static constexpr float kTipFont     = 15.0f;
+    static constexpr float kParaGapFont = 8.0f;   // the empty line between paragraphs
 
     static juce::AttributedString makeTipString (const juce::String& tip, juce::Colour c)
     {
         juce::AttributedString s;
-        s.setJustification (juce::Justification::centred);
-        s.append (tip, juce::Font (kTipFont), c);
-        return s;
+        s.setJustification (juce::Justification::topLeft);
+        juce::String rest = tip;
+        for (;;)
+        {
+            const int gap = rest.indexOf ("\n\n");
+            if (gap < 0)
+            {
+                s.append (rest, juce::Font (kTipFont), c);
+                return s;
+            }
+            s.append (rest.substring (0, gap + 1), juce::Font (kTipFont), c);
+            s.append ("\n", juce::Font (kParaGapFont), c);
+            rest = rest.substring (gap + 2);
+        }
+    }
+
+    static juce::TextLayout layoutTip (const juce::String& tip, juce::Colour c)
+    {
+        juce::TextLayout tl;
+        tl.createLayout (makeTipString (tip, c), (float) rbtip::kTextWrapW);
+        return tl;
     }
 
     juce::Rectangle<int> getTooltipBounds (const juce::String& tipText,
                                             juce::Point<int>    screenPos,
                                             juce::Rectangle<int> parentArea) override
     {
-        juce::TextLayout tl;
-        tl.createLayoutWithBalancedLineLengths (makeTipString (tipText, juce::Colours::black), 400.0f);
-        const int w = (int) (tl.getWidth()  + 14.0f);
-        const int h = (int) (tl.getHeight() +  6.0f);
+        const auto tl = layoutTip (tipText, juce::Colours::black);
+        const int  w  = (int) std::ceil (tl.getWidth())  + 2 * rbtip::kPadX;
+        const int  h  = (int) std::ceil (tl.getHeight()) + 2 * rbtip::kPadY;
 
         const auto r = rbtip::tooltipBounds (w, h, screenPos.x, screenPos.y,
                                              { parentArea.getX(),     parentArea.getY(),
@@ -55,10 +75,8 @@ struct TooltipLAF : public juce::LookAndFeel_V4
         g.fillRoundedRectangle (b, 5.0f);
         g.setColour (findColour (juce::TooltipWindow::outlineColourId));
         g.drawRoundedRectangle (b.reduced (0.5f), 5.0f, 1.0f);
-        juce::TextLayout tl;
-        tl.createLayoutWithBalancedLineLengths (
-            makeTipString (text, findColour (juce::TooltipWindow::textColourId)), 400.0f);
-        tl.draw (g, b);
+        layoutTip (text, findColour (juce::TooltipWindow::textColourId))
+            .draw (g, b.reduced ((float) rbtip::kPadX, (float) rbtip::kPadY));
     }
 };
 
@@ -99,7 +117,9 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
     };
 
     // ── Vocal Mode ────────────────────────────────────────────────────────────
-    const juce::String vocalTip = "Solo: reads PART VOCALS track. Harmonies: reads HARM1/2/3 tracks.";
+    const juce::String vocalTip =
+        "Solo: reads the PART VOCALS track.\n"
+        "Harmonies: reads the HARM1, HARM2 and HARM3 tracks.";
     vocalSoloBtn.setRadioGroupId (1);
     styleSegment (vocalSoloBtn, juce::TextButton::ConnectedOnRight, vocalTip);
     vocalSoloBtn.setToggleState (true, juce::dontSendNotification);
@@ -128,7 +148,9 @@ RBVocalSingAudioProcessorEditor::RBVocalSingAudioProcessorEditor (RBVocalSingAud
     addAndMakeVisible (vocalHarmBtn);
 
     // ── Lyric Mode ────────────────────────────────────────────────────────────
-    const juce::String lyricTip = "Scrolling: lyrics move with notes. Static: shows current phrase text.";
+    const juce::String lyricTip =
+        "Scrolling: lyrics move with the notes.\n"
+        "Static: shows the current phrase.";
     lyricScrollBtn.setRadioGroupId (2);
     styleSegment (lyricScrollBtn, juce::TextButton::ConnectedOnRight, lyricTip);
     lyricScrollBtn.setToggleState (true, juce::dontSendNotification);

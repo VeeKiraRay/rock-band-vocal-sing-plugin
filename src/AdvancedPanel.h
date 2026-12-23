@@ -25,9 +25,10 @@ public:
             "Put the sliders below back to the values the plugin ships with. Leaves the "
             "switch above alone.";
         static const juce::String kTipClarity =
-            "How clean a sound has to be before it counts as a sung note. Lower lets more "
-            "through - breathy notes and consonants - at the cost of more false pitches. "
-            "Raise it if a rough stem produces spikes between words.";
+            "How clean a sound has to be before it counts as a sung note.\n\n"
+            "Lower lets more through - breathy notes and consonants - at the cost "
+            "of more false pitches. Raise it if a rough stem produces spikes "
+            "between words.";
         static const juce::String kTipMinNote =
             "Shortest note the take export will keep. Lower it to catch fast syllables; "
             "raise it to drop detection blips.";

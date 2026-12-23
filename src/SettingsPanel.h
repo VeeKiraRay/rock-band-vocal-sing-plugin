@@ -95,24 +95,93 @@ public:
         setupHeader (singingHeader, "SINGING");
 
         // ── Performance ───────────────────────────────────────────────────────
-        static const juce::String kTipRate     = "Limit redraws per second. Lower values reduce CPU load on REAPER's UI thread. Your monitor's refresh rate is the real clock: a frame lasts a whole number of refreshes, so a 60 fps cap draws 48 on a 144 Hz monitor (3 refreshes each) and a clean 60 on a 60 Hz one. Pick Uncapped, or a cap that divides your refresh rate.";
-        static const juce::String kTipPriority = "Yields the shared UI thread to REAPER: skips frames when paint takes too long, and stops the plugin forcing its redraws through while REAPER is busy. Recommended at large window sizes. Leave it off for the smoothest playhead dragging.";
-        static const juce::String kTipSmooth   = "Estimates the playhead between audio blocks, so the highway scrolls smoothly even with a large audio buffer. Lowering the block size in REAPER's audio settings is the better fix when you can. Detected pitch still updates once per block, and while playing the time readout drops its milliseconds.";
-        static const juce::String kTipRenderer = "CPU: software renderer (default). OpenGL: GPU rendering, may help at large window sizes. 'session only' reverts on next load; 'persist' saves the choice.";
-        static const juce::String kTipAutoLead = "REAPER plays audio a little after it processes it: the audio buffer, plus up to a few hundred ms of anticipative FX processing. When on, the highway is shifted by that delay automatically (the status bar shows it as 'lead'), so the notes meet the playhead when you hear them and Output calibration can usually stay at 0 ms. Sessions calibrated before this existed load with it off; switch it on and set Output calibration back to about 0.";
-        static const juce::String kTipCalib    = "Shifts the chart to compensate for how late the song reaches your ears (audio output latency). Positive = notes appear later, negative = earlier. Applies only while playing, so parking the edit cursor on a note start always puts that note on the playhead line.";
-        static const juce::String kTipInCalib  = "Shifts your detected pitch to compensate for how late it is measured: your mic/interface input latency plus the analysis window (about 5 ms into a note, 30 ms on a mid-phrase syllable). Raise this until the pitch trail sits on the notes - do not use Output calibration for that, or the chart will drift off the song.";
-        static const juce::String kTipLiveMic  = "Tick when you sing into a mic: your voice reaches the plugin late by the output latency as well, because you sing to what you hear - so Output calibration is added to Input calibration for detection. Leave it off when the plugin listens to playback (a vocal stem or a recorded take) - that audio is already at its true project time. No effect when Output calibration is 0 ms.";
+        static const juce::String kTipRate =
+            "Limit redraws per second. Lower values reduce CPU load on REAPER's UI "
+            "thread.\n\n"
+            "Your monitor's refresh rate is the real clock: a frame lasts a whole "
+            "number of refreshes, so a 60 fps cap draws 48 on a 144 Hz monitor (3 "
+            "refreshes each) and a clean 60 on a 60 Hz one.\n\n"
+            "Pick Uncapped, or a cap that divides your refresh rate.";
+        static const juce::String kTipPriority =
+            "Yields the shared UI thread to REAPER: skips frames when paint takes "
+            "too long, and stops the plugin forcing its redraws through while "
+            "REAPER is busy.\n\n"
+            "Recommended at large window sizes. Leave it off for the smoothest "
+            "playhead dragging.";
+        static const juce::String kTipSmooth =
+            "Estimates the playhead between audio blocks, so the highway scrolls "
+            "smoothly even with a large audio buffer.\n\n"
+            "Lowering the block size in REAPER's audio settings is the better fix "
+            "when you can.\n\n"
+            "Detected pitch still updates once per block, and while playing the "
+            "time readout drops its milliseconds.";
+        static const juce::String kTipRenderer =
+            "CPU: software rendering (default).\n"
+            "OpenGL: GPU rendering, may help at large window sizes.\n\n"
+            "Session only reverts to CPU on the next load; persist saves the "
+            "choice.";
+        static const juce::String kTipAutoLead =
+            "REAPER plays audio a little after it processes it: the audio buffer, "
+            "plus up to a few hundred ms of anticipative FX processing.\n\n"
+            "When on, the highway is shifted by that delay automatically (the "
+            "status bar shows it as 'lead'), so the notes meet the playhead when "
+            "you hear them and Output calibration can usually stay at 0 ms.\n\n"
+            "Sessions calibrated before this existed load with it off; switch it on "
+            "and set Output calibration back to about 0.";
+        static const juce::String kTipCalib =
+            "Shifts the chart to compensate for how late the song reaches your ears "
+            "(audio output latency).\n"
+            "Positive = notes appear later, negative = earlier.\n\n"
+            "Applies only while playing, so parking the edit cursor on a note start "
+            "always puts that note on the playhead line.";
+        static const juce::String kTipInCalib =
+            "Shifts your detected pitch to compensate for how late it is measured: "
+            "your mic/interface input latency plus the analysis window (about 5 ms "
+            "into a note, 30 ms on a mid-phrase syllable).\n\n"
+            "Raise this until the pitch trail sits on the notes. Do not use Output "
+            "calibration for that, or the chart will drift off the song.";
+        static const juce::String kTipLiveMic =
+            "Tick when you sing into a mic: your voice reaches the plugin late by "
+            "the output latency as well, because you sing to what you hear, so "
+            "Output calibration is added to Input calibration for detection.\n\n"
+            "Leave it off when the plugin listens to playback (a vocal stem or a "
+            "recorded take): that audio is already at its true project time.\n\n"
+            "No effect when Output calibration is 0 ms.";
         static const juce::String kTipSpeed    = "How fast notes scroll across the highway. Higher = notes spread further apart.";
-        static const juce::String kTipMarkings = "What is written above each note on the highway: the lyric, the note's pitch in brackets, both, or nothing. In Harmonies mode a harmony's marking is dropped where there is no room to draw it without covering the part above - the lead is never dropped.";
+        static const juce::String kTipMarkings =
+            "What is written above each note on the highway: the lyric, the note's "
+            "pitch in brackets, both, or nothing.\n\n"
+            "In Harmonies mode a harmony's marking is dropped where there is no "
+            "room to draw it without covering the part above. The lead is never "
+            "dropped.";
         static const juce::String kTipLyricSize = "Size of the lyric-strip text. The strips (and the default window height) grow or shrink to match.";
-        static const juce::String kTipSquash    = "What scrolling lyrics do when packed words would overlap: push them apart (Spacing), squeeze the text to fit (Auto-shrink), or squeeze a little then push the rest (Hybrid).";
+        static const juce::String kTipSquash =
+            "What scrolling lyrics do when packed words would overlap.\n"
+            "Spacing: push them apart.\n"
+            "Auto-shrink: squeeze the text to fit.\n"
+            "Hybrid: squeeze a little, then push the rest apart.";
         static const juce::String kTipWrap     = "Wraps your detected pitch by octave to match the chart range when you sing an octave too high or low.";
         static const juce::String kTipPitchTol = "How close to the note you must sing to score GREAT, in cents (100 = one semitone). Twice this distance still counts as CLOSE.";
         static const juce::String kTipTrail    = "Draws the pitch you actually sang as a faint contour on the highway (no snapping), so scoops and drift are visible. Clears when the next pass starts.";
         static const juce::String kTipGate     = "Minimum mic volume before pitch detection activates. Raise if background noise triggers false readings.";
-        static const juce::String kTipOctGuard = "Marks places where the detector is UNSURE which octave it heard - it is not a claim that the octave is wrong. Red means a competing pitch an octave up fit the sound almost as well, which happens on AI-separated stems. \"Warn only\" colours those red and shows the evidence strength in the stats bar without changing the pitch; \"Warn + correct\" also moves them up an octave, in the readout, the trail and saved takes - check the red marks look right before trusting it. It cannot detect the opposite error.";
-        static const juce::String kTipOctThresh = "How strong the competing octave has to be before the guard marks it, as a percentage of the pitch it did report. The stats chip shows this same number, so set this just below one you have seen on a note you know is wrong. Lower catches more and misfires more; above about 90 nothing is caught at all, because a real octave error cannot score that high.";
+        static const juce::String kTipOctGuard =
+            "Marks places where the detector is UNSURE which octave it heard - not "
+            "a claim that the octave is wrong. Red means a competing pitch an "
+            "octave up fit the sound almost as well, which happens on AI-separated "
+            "stems.\n\n"
+            "Warn only: colours those red and shows the evidence strength in the "
+            "stats bar, without changing the pitch.\n"
+            "Warn + correct: also moves them up an octave, in the readout, the "
+            "trail and saved takes. Check the red marks look right before trusting "
+            "it.\n\n"
+            "It cannot detect the opposite error.";
+        static const juce::String kTipOctThresh =
+            "How strong the competing octave has to be before the guard marks it, "
+            "as a percentage of the pitch it did report.\n\n"
+            "The stats chip shows this same number, so set this just below one you "
+            "have seen on a note you know is wrong.\n\n"
+            "Lower catches more and misfires more. Above about 90 nothing is caught "
+            "at all, because a real octave error cannot score that high.";
 
         setupLabel (rateLabel, "Frame cap", kTipRate);
         rateCombo.addItem ("20 fps",   1);
@@ -221,10 +290,11 @@ public:
         addAndMakeVisible (markingsCombo);
 
         static const juce::String kTipPitchLabels =
-            "Note names down the left edge of the highway. Ends only: the lowest and highest "
-            "lane. Every lane: as many as fit - on a tall range every 2nd, 3rd, 4th, 6th or "
-            "12th lane, always including the C's. Handy for reading pitch off the "
-            "spectrogram.";
+            "Note names down the left edge of the highway. Handy for reading pitch "
+            "off the spectrogram.\n\n"
+            "Ends only: the lowest and highest lane.\n"
+            "Every lane: as many as fit - on a tall range every 2nd, 3rd, 4th, 6th "
+            "or 12th lane, always including the C's.";
         setupLabel (pitchLabelsLabel, "Pitch labels", kTipPitchLabels);
         pitchLabelsCombo.addItem ("Ends only",  1);
         pitchLabelsCombo.addItem ("Every lane", 2);
@@ -238,12 +308,14 @@ public:
         addAndMakeVisible (pitchLabelsCombo);
 
         static const juce::String kTipLaneShading =
-            "Shade some lanes so you can tell which note a lane - or a line in the spectrogram "
-            "- is on. Piano keys: the sharps (C#, D#, F#, G#, A#), like the black keys of a "
-            "piano roll. Every other lane: alternating from C, so neighbouring notes such as "
-            "C and C# always differ. The shading sits behind the notes, and in the "
-            "spectrogram only where the audio is quiet, so it never changes the colour of a "
-            "heat line.";
+            "Shade some lanes so you can tell which note a lane - or a line in the "
+            "spectrogram - is on.\n\n"
+            "Piano keys: the sharps (C#, D#, F#, G#, A#), like the black keys of a "
+            "piano roll.\n"
+            "Every other lane: alternating from C, so neighbouring notes such as C "
+            "and C# always differ.\n\n"
+            "The shading sits behind the notes, and in the spectrogram only where "
+            "the audio is quiet, so it never changes the colour of a heat line.";
         setupLabel (laneShadingLabel, "Lane shading", kTipLaneShading);
         laneShadingCombo.addItem ("Off",              1);
         laneShadingCombo.addItem ("Piano keys",       2);

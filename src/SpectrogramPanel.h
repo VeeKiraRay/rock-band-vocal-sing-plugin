@@ -42,55 +42,74 @@ public:
         : cbs (std::move (c))
     {
         static const juce::String kTipShow =
-            "Draw a heatmap of this track's audio behind the notes: where a vowel starts and "
-            "stops, the pitch it sits on, and any second voice. Built in the background. "
-            "Turning it off only hides it and keeps the analysis. Off again the next time the "
-            "project is opened.";
+            "Draw a heatmap of this track's audio behind the notes: where a vowel "
+            "starts and stops, the pitch it sits on, and any second voice. Built in "
+            "the background.\n\n"
+            "Turning it off only hides it and keeps the analysis. Off again the "
+            "next time the project is opened.";
         static const juce::String kTipHide =
-            "Hide the chart's notes - the bars, their labels and percussion - to look at the "
-            "heatmap alone. Only while the heatmap is shown. Scoring carries on, and notes "
-            "cannot be dragged while hidden. Shortcut: H, with the plugin window focused. "
-            "Off again the next time the project is opened.";
+            "Hide the chart's notes - the bars, their labels and percussion - to "
+            "look at the heatmap alone. Only while the heatmap is shown.\n\n"
+            "Scoring carries on, and notes cannot be dragged while hidden.\n\n"
+            "Shortcut: H, with the plugin window focused. Off again the next time "
+            "the project is opened.";
         static const juce::String kTipCheck =
-            "Mark each note with what the heatmap holds at its pitch, in a strip along the "
-            "bottom of the bar: green where a voice sits on the note, red where the nearest "
-            "voice is a few semitones off, yellow where it is an octave off, black where there is "
-            "audio but no voice near the note. Precision colours every moment, so scoops, "
-            "vibrato and consonants show too. Soft start does the same, but the first 50 ms of "
-            "each note (a fifth of a short one), where a singer is still arriving on the pitch, "
-            "takes the colour of what follows. Median gives each note one colour, from where its "
-            "voice mostly sits, leaving out that same start. Every part, the whole song, ahead of "
-            "the playhead too. Evidence "
-            "from the audio, not a score: it cannot tell which singer it heard. Only while the "
-            "heatmap is shown. Off again the next time the project is opened.";
+            "Mark each note with what the heatmap holds at its pitch, in a strip "
+            "along the bottom of the bar.\n"
+            "Green: a voice sits on the note.\n"
+            "Blue-green: a voice slightly off it, under three quarters of a "
+            "semitone.\n"
+            "Red: the nearest voice is further off, up to a few semitones.\n"
+            "Yellow: the voice is an octave off.\n"
+            "Black: audio, but no voice near the note.\n\n"
+            "Precision: every moment, so scoops, vibrato and consonants show too.\n"
+            "Soft start: the same, but the first 50 ms of each note (a fifth of a "
+            "short one), where a singer is still arriving on the pitch, takes the "
+            "colour of what follows.\n"
+            "Median: one colour per note, from where its voice mostly sits, leaving "
+            "out that same start.\n\n"
+            "Every part, the whole song, ahead of the playhead too. Evidence from "
+            "the audio, not a score: it cannot tell which singer it heard.\n\n"
+            "Only while the heatmap is shown. Off again the next time the project "
+            "is opened.";
         static const juce::String kTipRegen =
-            "Analyse this track's audio again. Needed after the audio changes - an item "
-            "moved, trimmed or replaced, or an undo of one. The old heatmap stays on screen "
-            "until you press this, so a run of edits is analysed once.";
+            "Analyse this track's audio again. Needed after the audio changes - an "
+            "item moved, trimmed or replaced, or an undo of one.\n\n"
+            "The old heatmap stays on screen until you press this, so a run of "
+            "edits is analysed once.";
         static const juce::String kTipRes =
-            "What the analysis favours. Note timing: crisp starts and ends, blurred pitch. "
-            "Pitch & harmonies: sharp pitch lines and close voices told apart, smeared "
-            "starts and ends. Balanced sits between them. Combined runs both and keeps only "
-            "what they agree on - sharp lines cut to their real length - at the cost of a "
-            "slower build; pick a faster one first on a slow computer. If a passage looks "
-            "patchy or faint in one, try another. Changing it analyses the whole song again.";
+            "What the analysis favours.\n"
+            "Note timing: crisp starts and ends, blurred pitch.\n"
+            "Pitch & harmonies: sharp pitch lines and close voices told apart, "
+            "smeared starts and ends.\n"
+            "Balanced: between the two.\n"
+            "Combined: runs both and keeps only what they agree on - sharp lines "
+            "cut to their real length - at the cost of a slower build.\n\n"
+            "On a slow computer, pick a faster one first. If a passage looks patchy "
+            "or faint in one, try another. Changing it analyses the whole song "
+            "again.";
         static const juce::String kTipBright =
             "Lifts or lowers the whole heatmap. Raise it for a quiet track; lower it if "
             "everything glows.";
         static const juce::String kTipContrast =
-            "Higher makes the voice's lines brighter and thinner and drops faint detail into "
-            "the background. Lower brings out faint detail, such as a quiet second voice, "
-            "with dimmer lines and a busier background.";
+            "Higher: brighter, thinner voice lines, with faint detail dropped into "
+            "the background.\n"
+            "Lower: faint detail, such as a quiet second voice, brought out, with "
+            "dimmer lines and a busier background.";
         static const juce::String kTipPalette =
-            "Muted stays darker than the notes, the pitch trail and the markers drawn over "
-            "it. Heat is a black - red - yellow ramp: livelier, but the overlays stand out "
-            "less against it.";
+            "Muted: stays darker than the notes, the pitch trail and the markers "
+            "drawn over it.\n"
+            "Heat: a black - red - yellow ramp, livelier, but the overlays stand "
+            "out less against it.";
         static const juce::String kTipRange =
-            "How much of the pitch axis to show while the heatmap is on. Full range: the "
-            "whole vocal range, C1 to C5, fixed - room for every voice and octave error. "
-            "Follow chart: the highway's usual range, moving with the chart's range shifts. "
-            "Chart + 1 or 2 octaves: the same with half or a whole octave more above and "
-            "below, for harmonies and overtones near the melody. Never re-analyses.";
+            "How much of the pitch axis to show while the heatmap is on.\n"
+            "Full range: the whole vocal range, C1 to C5, fixed - room for every "
+            "voice and octave error.\n"
+            "Follow chart: the highway's usual range, moving with the chart's range "
+            "shifts.\n"
+            "Chart + 1 or 2 octaves: the same with half or a whole octave more "
+            "above and below, for harmonies and overtones near the melody.\n\n"
+            "Changing it never re-analyses.";
         static const juce::String kTipRestore =
             "Put the settings above back to the values the plugin ships with. If that "
             "changes Resolution, the song is analysed again.";

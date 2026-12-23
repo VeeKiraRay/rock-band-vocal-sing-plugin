@@ -19,6 +19,13 @@
 namespace rbtip
 {
 
+// The box's text metrics, shared by TooltipLAF, which measures and draws, and anything that
+// needs the widest box the layout can produce.
+constexpr int kTextWrapW = 400;   // text wraps at this width
+constexpr int kPadX      = 16;    // box edge -> text, left and right
+constexpr int kPadY      = 12;    // box edge -> text, top and bottom
+constexpr int kMaxBoxW   = kTextWrapW + 2 * kPadX;
+
 // Gap between the cursor and the box. Horizontal is asymmetric because the box hangs to
 // the right of the cursor but is right-aligned against it on the flipped side.
 constexpr int kGapRight  = 24;   // cursor -> left edge, when placed to the right

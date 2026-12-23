@@ -21,9 +21,8 @@ namespace
 
     constexpr Rect kEditor { 0, 0, kEditorW, kEditorH };
 
-    // Widest a tooltip can get: the text layout wraps at 400 px and the LookAndFeel adds
-    // 14 px of padding.
-    constexpr int kMaxTipW = 414;
+    // Widest a tooltip can get: the wrap width plus the margins on both sides.
+    constexpr int kMaxTipW = rbtip::kMaxBoxW;
 }
 
 TEST_CASE ("tooltip bounds: the box never contains the cursor", "[tooltip]")
@@ -63,9 +62,9 @@ TEST_CASE ("tooltip bounds: the box stays inside the parent area", "[tooltip]")
 
 TEST_CASE ("tooltip bounds: the exact case that used to flicker", "[tooltip]")
 {
-    // A widest-possible tooltip, cursor mid-window at the minimum editor width. The old
-    // rule put the box at x = 600 - 414 = 186 spanning 186..600 with its top 6 px above
-    // the cursor - containing the cursor on both axes.
+    // A widest-possible tooltip, cursor mid-window at the minimum editor width: clamped
+    // against the right edge, the box spans the cursor's x, so only the vertical flip keeps
+    // the cursor out of it.
     const auto r = tooltipBounds (kMaxTipW, 44, 300, 200, kEditor);
     REQUIRE_FALSE (r.contains (300, 200));
 }
